@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+scripts/ch -q "SELECT throwIf(count()!=626278,'Load all Exgentic shards first') FROM tracedb.spans_time;
+               SELECT throwIf(count()!=626278,'Load all Exgentic shards first') FROM tracedb.spans_trace;
+               DROP VIEW IF EXISTS tracedb.study_mv SYNC;
+               DROP TABLE IF EXISTS tracedb.study_feed SYNC;
+               DROP TABLE IF EXISTS tracedb.study_daily SYNC;
+               DROP TABLE IF EXISTS tracedb.study_projection SYNC"
+scripts/ch < study/projection.sql
+scripts/ch < study/rollup.sql
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+scripts/ch < study/daily.sql > "$tmp/from_events"
+scripts/ch < study/daily_mv.sql > "$tmp/from_view"
+test -s "$tmp/from_events"
+cmp "$tmp/from_events" "$tmp/from_view"
+echo "Verified daily summaries for $(wc -l < "$tmp/from_view") day/model pairs"
