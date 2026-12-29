@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+scripts/fetch-agentlogs
+# Reserve these two names for disposable benchmark tables.
+scripts/ch -q 'CREATE DATABASE IF NOT EXISTS tracedb;
+               DROP TABLE IF EXISTS tracedb.study_model SYNC;
+               DROP TABLE IF EXISTS tracedb.study_session SYNC'
+scripts/ch < study/agentlogs.sql
+while read -r _ file; do
+    echo "Loading $file"
+    scripts/ch --param_shard="agentlogs/$file" < study/entries.sql
+done < datasets/agentlogs.sha256
+scripts/ch -q "OPTIMIZE TABLE tracedb.study_session FINAL;
+               INSERT INTO tracedb.study_model SELECT * FROM tracedb.study_session
+                   SETTINGS max_threads=2, max_insert_threads=1;
+               OPTIMIZE TABLE tracedb.study_model FINAL"
+for table in study_session study_model; do
+    scripts/ch --param_table="$table" -q "SELECT throwIf(count()!=4800000 OR countIf(empty(session_id))!=0 OR
+        uniqExact((session_id,entry_index))!=4800000, 'Unexpected event count'),
+        uniqExact(session_id) AS sessions, sum(length(messages)) AS text_bytes
+        FROM tracedb.{table:Identifier}"
+done
