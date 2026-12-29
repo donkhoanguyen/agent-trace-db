@@ -1,3 +1,4 @@
+mod benchmark;
 mod clickhouse;
 mod explore;
 mod ingest;
@@ -20,6 +21,15 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Action {
+    /// Compare both layouts, verifying matches before reporting timings.
+    Benchmark {
+        /// Measured repetitions after a warmup.
+        #[arg(long, default_value_t=5, value_parser=clap::value_parser!(u32).range(1..=1000))]
+        runs: u32,
+        /// Also search the trace layout with its text index disabled (expensive).
+        #[arg(long)]
+        scan: bool,
+    },
     /// Summarize model calls, tool calls, benchmarks or most expensive sessions.
     Stats {
         #[arg(long, value_enum, default_value = "model")]
@@ -67,6 +77,7 @@ fn main() -> Result<()> {
     };
     let table = format!("{prefix}_{layout}");
     match cli.command {
+        Action::Benchmark { runs, scan } => benchmark::run(prefix, runs, scan),
         Action::Stats { by, limit } => explore::stats(&table, by, limit),
         Action::Trace { id, full } => explore::trace(&table, &id, full),
         Action::Search { text, token, limit } => explore::search(&table, &text, token, limit),

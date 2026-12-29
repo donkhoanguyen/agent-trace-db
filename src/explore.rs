@@ -2,6 +2,7 @@ use crate::clickhouse::display;
 use anyhow::{Result, ensure};
 use clap::ValueEnum;
 
+pub const FULL: &str = include_str!("../sql/queries/full.sql");
 pub const TRACE: &str = include_str!("../sql/queries/trace.sql");
 pub const STATS: &str = include_str!("../sql/queries/stats.sql");
 pub const SESSIONS: &str = include_str!("../sql/queries/sessions.sql");
@@ -42,12 +43,7 @@ pub fn trace(table: &str, id: &str, full: bool) -> Result<()> {
     );
     let params = [("table", table), ("trace", &id.to_ascii_lowercase())];
     if full {
-        crate::clickhouse::stream(
-            "SELECT * FROM tracedb.{table:Identifier} WHERE trace_id = {trace:String}
-         ORDER BY start_time, span_id",
-            &params,
-            "JSONEachRow",
-        )
+        crate::clickhouse::stream(FULL, &params, "JSONEachRow")
     } else {
         display(TRACE, &params)
     }

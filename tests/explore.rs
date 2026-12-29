@@ -55,3 +55,21 @@ fn first_shard_contract() {
     let phrase = run(&["search", "error", "--limit", "1"]);
     assert_eq!(phrase.lines().count(), 2);
 }
+
+#[test]
+#[ignore = "needs scripts/ch server and tracedb --sample ingest exgentic"]
+fn comparison_includes_scan_and_excludes_warmups() {
+    let report = run(&["benchmark", "--runs", "1", "--scan"]);
+    let rows: Vec<_> = report.lines().skip(1).collect();
+    assert_eq!(rows.len(), 11);
+    assert!(
+        rows.iter()
+            .any(|line| line.starts_with("token\ttrace_scan\t"))
+    );
+    for row in rows {
+        let columns: Vec<_> = row.split('\t').collect();
+        assert_eq!(columns.len(), 8);
+        assert_eq!(columns[2], "1");
+        assert_eq!(columns[3], columns[4]);
+    }
+}
