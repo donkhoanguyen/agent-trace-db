@@ -28,7 +28,12 @@ pub fn stream(sql: &str, params: &[(&str, &str)], format: &str) -> Result<()> {
 }
 
 pub fn query(sql: &str, params: &[(&str, &str)]) -> Result<String> {
+    capture(sql, params, &[])
+}
+
+pub fn capture(sql: &str, params: &[(&str, &str)], flags: &[&str]) -> Result<String> {
     let result = client(sql, params)
+        .args(flags)
         .arg("--format=TabSeparated")
         .output()
         .context("starting scripts/ch")?;
