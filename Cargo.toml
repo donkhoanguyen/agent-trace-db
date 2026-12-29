@@ -1,0 +1,10 @@
+[package]
+name = "tracedb"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Query and benchmark agent traces in ClickHouse"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
