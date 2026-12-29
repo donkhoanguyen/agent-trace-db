@@ -1,0 +1,3 @@
+table	parts	spans	disk_bytes	compressed_column_bytes	compressed_index_bytes	logical_column_bytes
+spans_time	1	626278	2582603074	2582189963	0	21839491882
+spans_trace	1	626278	1297213525	1048072963	248534109	21839744868

@@ -54,6 +54,8 @@ To check the [text index](sql/text_index.sql), look for `payload_tokens` in this
 
 ## Full experiment
 
+See the [first full results](results/exgentic/README.md) for timings, storage and limitations.
+
 [Exgentic Traces v2](https://huggingface.co/datasets/Exgentic/traces-v2) by the Exgentic team, licensed under [CDLA-Permissive-2.0](https://cdla.dev/permissive-2-0/). Nine checksum-pinned shards total about 479 MB. The input messages alone expand to 20.9 GB. Plan for temporary disk space while ClickHouse merges parts. The server configuration targets a machine with at least 16 GB RAM.
 
 ```sh
