@@ -4,13 +4,18 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 revision=57f41f452d50ccd31e0827dca702dde50bce2b92
 base="https://huggingface.co/datasets/Exgentic/traces-v2/resolve/$revision/data/train"
+case "$*" in
+    "") shards=9 ;;
+    --sample) shards=1 ;;
+    *) echo "Usage: scripts/fetch-exgentic [--sample]" >&2; exit 2 ;;
+esac
 mkdir -p .local/input
 cd .local/input
-while read -r sha file; do
-    if ! echo "$sha  $file" | sha256sum --check --status; then
+head -n "$shards" ../../datasets/exgentic.sha256 | while read -r sha file; do
+    if [[ ! -f "$file" ]] || ! echo "$sha  $file" | sha256sum --check --status; then
         curl --fail --location --retry 3 "$base/$file" -o "$file.part"
-        echo "$sha  $file.part" | sha256sum --check
+        echo "$sha  $file.part" | sha256sum --check --status
         mv "$file.part" "$file"
     fi
-done < ../../datasets/exgentic.sha256
-sha256sum --check ../../datasets/exgentic.sha256
+    echo "$file verified"
+done
