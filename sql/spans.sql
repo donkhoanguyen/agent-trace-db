@@ -23,7 +23,8 @@ CREATE TABLE tracedb.{table:Identifier}
     input_messages Nullable(String) CODEC(ZSTD(3)),
     output_messages Nullable(String) CODEC(ZSTD(3)),
     tool_arguments Nullable(String) CODEC(ZSTD(3)),
-    tool_result Nullable(String) CODEC(ZSTD(3))
+    tool_result Nullable(String) CODEC(ZSTD(3)),
+    payload String ALIAS arrayStringConcat([ifNull(input_messages, ''), ifNull(output_messages, ''),
+        ifNull(tool_arguments, ''), ifNull(tool_result, '')], ' ')
 )
 ENGINE = MergeTree
-ORDER BY (start_time, trace_id, span_id)
