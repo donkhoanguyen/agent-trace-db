@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# RISEN Lab AgentLogs (CC BY 4.0), release 1.0-20261008. Every 16th shard.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+rev=25549ec57745fdf174620c1e75d7fd02d9c4dc22
+url="https://huggingface.co/datasets/risenlab/agentlogs/resolve/$rev/agent_session_logs"
+mkdir -p .local/input/agentlogs
+cd .local/input/agentlogs
+while read -r sha name; do
+    if [[ ! -f "$name" ]] || ! echo "$sha  $name" | sha256sum --check --status; then
+        curl -fsSL --retry 3 "$url/$name" -o "$name.part"
+        echo "$sha  $name.part" | sha256sum --check --status
+        mv "$name.part" "$name"
+    fi
+    echo "$name verified"
+done < ../../../datasets/agentlogs.sha256
