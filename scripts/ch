@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+bin="$PWD/.local/bin/clickhouse"
+if [[ ! -x "$bin" ]]; then echo "Run scripts/setup-clickhouse first" >&2; exit 1; fi
+if [[ ${1:-} == server ]]; then
+    mkdir -p .local/{db,input}
+    export TRACEDB_DB="$PWD/.local/db/" TRACEDB_INPUT="$PWD/.local/input/"
+    export TRACEDB_LOG="$PWD/.local/server.log"
+    config="$PWD/scripts/clickhouse.xml"
+    cd .local
+    exec "$bin" server --config-file="$config"
+fi
+exec "$bin" client --host 127.0.0.1 --port 19090 "$@"

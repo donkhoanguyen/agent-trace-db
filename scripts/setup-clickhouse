@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Extract only the standalone binary. No system install or daemon registration.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+version=26.12.11.7
+case "$(uname -sm)" in
+    'Linux aarch64') arch=arm64; sha=f71b2ca23b6212538045eb4e0d328604d58e4004d6813c366d2bcac9c60beb91 ;;
+    'Linux x86_64') arch=amd64; sha=eb3bb1a8a6fe5f14a3da8857435c66b847d3ff75e9cc1806347fe2690a75531f ;;
+    *) echo "Expected Linux x86_64 or aarch64" >&2; exit 1 ;;
+esac
+mkdir -p .local/bin
+cd .local
+if [[ $(bin/clickhouse --version 2>/dev/null || :) == *" $version "* ]]; then exit 0; fi
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+url="https://packages.clickhouse.com/deb/pool/main/c/clickhouse/clickhouse-common-static_${version}_${arch}.deb"
+curl -fL --retry 3 "$url" -o "$tmp/pkg"
+echo "$sha  $tmp/pkg" | sha256sum -c -
+dpkg-deb --fsys-tarfile "$tmp/pkg" | tar -C "$tmp" -xf - ./usr/bin/clickhouse
+mv "$tmp/usr/bin/clickhouse" bin/
+bin/clickhouse --version
