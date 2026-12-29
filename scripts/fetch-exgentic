@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Exgentic Traces v2 by the Exgentic team, CDLA-Permissive-2.0.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+revision=57f41f452d50ccd31e0827dca702dde50bce2b92
+base="https://huggingface.co/datasets/Exgentic/traces-v2/resolve/$revision/data/train"
+mkdir -p .local/input
+cd .local/input
+while read -r sha file; do
+    if ! echo "$sha  $file" | sha256sum --check --status; then
+        curl --fail --location --retry 3 "$base/$file" -o "$file.part"
+        echo "$sha  $file.part" | sha256sum --check
+        mv "$file.part" "$file"
+    fi
+done < ../../datasets/exgentic.sha256
+sha256sum --check ../../datasets/exgentic.sha256
