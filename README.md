@@ -2,9 +2,9 @@
 
 # TraceDB
 
-**TL;DR — Stage 1 is complete.** In ClickHouse, grouping steps by agent run cut the median time to read a full run from **40.1 to 10.4 ms** across 15 runs. Sorting by time won the five-minute summary test instead (4.2 vs 13.0 ms). [See the measurements](results/study/README.md).
+**TL;DR — Stage 1 is complete.** Sorting by run helped on two of three public data sets. Median lookup time fell from [40.1 to 10.4 ms on Exgentic and 15.0 to 11.2 ms on AgentLogs](results/study/README.md). On [SWE-agent](results/swe/README.md), both orders kept each run together. Both took about 6 ms.
 
-**Next up** is a ClickHouse test. Can we get both speeds while storing the text only once? We haven't tested DataFusion or SmithDB yet.
+Next we'll test whether ClickHouse can read runs and summarize five-minute periods quickly while storing the text only once. DataFusion and SmithDB remain untested.
 
 ## What can you do with TraceDB?
 
@@ -14,7 +14,7 @@ We call the record of a run a **trace**. Each recorded step, such as a model cal
 
 ## The three stages
 
-1. **Test ClickHouse (done).** We loaded two public data sets and tried different ways to store the same steps. We measured query time and disk use. The [first test](results/exgentic/README.md) looked at one run. The [second test](results/study/README.md) included runs with up to 1,214 steps.
+1. **Test ClickHouse (done).** We loaded three public data sets and tried different ways to store the same steps. We measured query time and disk use. The [first test](results/exgentic/README.md) looked at one run. The [second test](results/study/README.md) included runs with up to 1,214 steps. The [third test](results/swe/README.md) checked whether the speed gain held for coding agents.
 2. **Build a trace database in Rust (planned).** First, give ClickHouse a smaller table for time summaries and keep the text in one table sorted by run. Then try our own storage design with Apache DataFusion, the part that runs SQL queries. Use the same data and queries. Report where each design wins on speed or disk use and check that the answers match.
 3. **Compare with SmithDB (optional).** If we can get access and run the same tests at a reasonable cost, publish the results alongside the other two. List any differences in hardware or test conditions.
 
