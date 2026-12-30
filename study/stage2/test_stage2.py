@@ -86,7 +86,7 @@ def setUpModule():
                         'TRACEDB_LOG': f'{DATA}/server.log'}
     server = subprocess.Popen(
         [BIN, 'server', f'--config-file={ROOT}/scripts/clickhouse.xml', '--',
-         f'--tcp_port={tcp}', f'--http_port={PORT}'],
+         f'--tcp_port={tcp}', f'--http_port={PORT}', '--keep_alive_timeout=1'],
         cwd=DATA, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def stop():
@@ -152,6 +152,11 @@ class ClickHouseClient(unittest.TestCase):
     def test_works_again_after_a_broken_answer(self):
         with contextlib.suppress(Exception):
             self.engine.run('SELECT number, throwIf(number = 5000000) FROM numbers(9000000)', {})
+        self.assertEqual(self.engine.query('SELECT 1'), '1\n')
+
+    def test_works_after_the_server_closes_an_idle_connection(self):
+        self.engine.query('SELECT 1')
+        time.sleep(3)
         self.assertEqual(self.engine.query('SELECT 1'), '1\n')
 
 
