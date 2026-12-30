@@ -47,3 +47,14 @@ FROM (
     FROM steps
 )
 WHERE last.1 > 0;
+
+-- Treat a run of the same tool as one step, then list every sequence of two to four steps.
+CREATE TABLE sequences ENGINE = MergeTree ORDER BY (benchmark, item) AS
+SELECT DISTINCT session_id, benchmark, size, arrayStringConcat(arraySlice(path, i, size), ' > ') AS item
+FROM (
+    SELECT session_id, benchmark, arrayCompact(arrayMap(x -> x.2, arraySort(groupArray((pos, tool_label))))) AS path
+    FROM steps GROUP BY session_id, benchmark, trace_id
+)
+ARRAY JOIN range(1, length(path) + 1) AS i
+ARRAY JOIN [2, 3, 4] AS size
+WHERE i + size - 1 <= length(path);

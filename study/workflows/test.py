@@ -156,9 +156,26 @@ class Workflows(unittest.TestCase):
         cases['get_user'] = cases.pop('mcp__env__get_user')
         self.assertEqual(found, cases | {'str_replace_editor': 'read', '(other)': 'unknown'})
 
+    def test_sequences_and_outcomes(self):
+        steps = [('get_order', {'i': i}, 'x') for i in range(3)] + [('cancel_order', {}, 'ok')]
+        for ok in (True, True, True, False):
+            self.trace(steps, ok)
+        for ok in (True, False, False, False):
+            self.trace([('get_order', {'i': i}, 'x') for i in range(4)], ok)
+        self.trace(steps, None)            # unknown outcome: support only
+        self.trace(steps, True, model='z')  # no comparison group for this model
+        rows = [r for r in self.report('outcomes') if r['kind'] == 'sequence']
+        self.assertEqual([r['item'] for r in rows], ['get_order > cancel_order'])
+        r = rows[0]
+        self.assertEqual((r['sessions'], r['models']), ('6', '2'))
+        self.assertEqual((r['with_known'], r['with_success'], r['without_known'], r['without_success']),
+                         ('5', '4', '4', '1'))
+        self.assertEqual((r['compared_with'], r['matched_difference_points']), ('4', '50'))
+
     def test_small_groups_are_hidden(self):
         self.trace([('get_order', {}, 'x'), ('get_order', {}, 'x'), ('cancel_order', {}, 'x')])
-        self.assertEqual(self.report('redundant-tools', minimum=2), [])
+        self.assertEqual(self.report('outcomes', minimum=2), [])
+        self.assertEqual(self.read('redundant-tools'), [])
         self.assertEqual({r['tool'] for r in self.read('tools')}, {'(rare)'})
 
 

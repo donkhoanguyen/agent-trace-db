@@ -1,4 +1,4 @@
-"""Count repeated tool actions. Write totals only."""
+"""Count repeated tool actions and common sequences. Write totals only."""
 import argparse
 import subprocess
 import tempfile
@@ -7,7 +7,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 BIN = str(ROOT / '.local/bin/clickhouse')
-REPORTS = ['coverage', 'tools', 'repeats', 'redundant-tools']
+REPORTS = ['coverage', 'tools', 'repeats', 'redundant-tools', 'outcomes']
 
 
 def ch(command, sql, output=None):
@@ -32,7 +32,7 @@ if __name__ == '__main__':
     parser.add_argument('--clickhouse', default=BIN, help='path to the ClickHouse binary')
     parser.add_argument('--table', default='spans_trace', choices=['spans_trace', 'sample_trace'])
     parser.add_argument('--out', type=Path, default=ROOT / '.local/workflows')
-    parser.add_argument('--min-sessions', type=int, default=20, help='hide tools seen in fewer sessions')
+    parser.add_argument('--min-sessions', type=int, default=20, help='hide tools and patterns seen in fewer sessions')
     args = parser.parse_args()
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
