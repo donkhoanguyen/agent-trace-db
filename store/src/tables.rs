@@ -19,7 +19,8 @@ use std::sync::Arc;
 use crate::functions;
 use crate::rebuild::Spans;
 use crate::snapshot::Snapshot;
-use crate::storage::{Manifest, SUMMARY, pieces::PieceFile};
+use crate::storage::{SUMMARY, parts::PartList, pieces::PieceFile};
+use crate::union::Union;
 
 const BY_RUN: [&str; 3] = ["trace_id", "start_time", "span_id"];
 const BY_TIME: [&str; 3] = ["start_time", "trace_id", "span_id"];
@@ -52,27 +53,62 @@ async fn parquet(
     Ok(Arc::new(table.with_cache(cache)))
 }
 
-/// Add `{prefix}spans`, `{prefix}summary` and, if the store shares messages,
-/// `{prefix}steps` and `{prefix}pieces`.
-pub async fn add_store(ctx: &SessionContext, store: &Path, prefix: &str) -> Result<Manifest> {
-    let manifest = Manifest::read(store)?;
-    let store = store.canonicalize()?;
-    let file = |name: &str| store.join(format!("{name}.parquet"));
+/// The tables of one part. `pieces` is missing if the store keeps inputs whole.
+pub struct PartTables {
+    pub spans: Arc<dyn TableProvider>,
+    pub summary: Arc<dyn TableProvider>,
+    pub steps: Option<Arc<dyn TableProvider>>,
+    pub pieces: Option<Arc<dyn TableProvider>>,
+}
+
+async fn open_part(ctx: &SessionContext, folder: &Path, shared: bool) -> Result<PartTables> {
+    let file = |name: &str| folder.join(format!("{name}.parquet"));
     let url = |name: &str| vec![file(name).display().to_string()];
     let steps = parquet(ctx, &url("steps"), BY_RUN).await?;
     let summary = parquet(ctx, &url("summary"), BY_TIME).await?;
-    ctx.register_table(format!("{prefix}summary"), summary)?;
-    if !manifest.shared_messages {
-        ctx.register_table(format!("{prefix}spans"), steps)?;
-        return Ok(manifest);
+    if !shared {
+        return Ok(PartTables {
+            spans: steps,
+            summary,
+            steps: None,
+            pieces: None,
+        });
     }
     let order = ["trace_id", "piece_id", "text"];
-    let pieces = parquet(ctx, &url("pieces"), order).await?;
-    ctx.register_table(format!("{prefix}pieces"), pieces)?;
     let spans = Spans::new(steps.clone(), PieceFile::open(&file("pieces"))?);
-    ctx.register_table(format!("{prefix}steps"), steps)?;
-    ctx.register_table(format!("{prefix}spans"), Arc::new(spans))?;
-    Ok(manifest)
+    Ok(PartTables {
+        spans: Arc::new(spans),
+        summary,
+        steps: Some(steps),
+        pieces: Some(parquet(ctx, &url("pieces"), order).await?),
+    })
+}
+
+/// Add `{prefix}spans`, `{prefix}summary` and, if the store shares messages,
+/// `{prefix}steps` and `{prefix}pieces`. Each table covers every part.
+pub async fn add_store(ctx: &SessionContext, store: &Path, prefix: &str) -> Result<PartList> {
+    let list = PartList::read(store)?;
+    let mut parts = Vec::with_capacity(list.parts.len());
+    for folder in list.folders(&store.canonicalize()?) {
+        parts.push(open_part(ctx, &folder, list.shared_messages()).await?);
+    }
+    let add = |name: &str, tables: Option<Vec<Arc<dyn TableProvider>>>| -> Result<()> {
+        if let Some(tables) = tables {
+            ctx.register_table(format!("{prefix}{name}"), Arc::new(Union::new(tables)?))?;
+        }
+        Ok(())
+    };
+    add(
+        "spans",
+        parts.iter().map(|p| Some(p.spans.clone())).collect(),
+    )?;
+    add(
+        "summary",
+        parts.iter().map(|p| Some(p.summary.clone())).collect(),
+    )?;
+    add("steps", parts.iter().map(|p| p.steps.clone()).collect())?;
+    add("pieces", parts.iter().map(|p| p.pieces.clone()).collect())?;
+    Ok(list)
 }
 
 /// Add the same data files twice. `iceberg` uses iceberg-rust to plan and read

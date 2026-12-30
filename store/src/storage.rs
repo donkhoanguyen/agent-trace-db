@@ -1,4 +1,5 @@
 //! Write a store from steps that arrive one run at a time.
+pub mod parts;
 pub mod pieces;
 pub mod split;
 

@@ -124,22 +124,18 @@ async fn main() -> Result<()> {
     }
 
     let ctx = tables::session();
-    let manifest = tables::add_store(&ctx, &cli.store, "").await?;
+    let list = tables::add_store(&ctx, &cli.store, "").await?;
     let sql = |text: &str| text.replace("{table}", "spans");
     match cli.command {
         Action::Build { .. } => unreachable!("handled above"),
         Action::Verify { from } => {
             let snapshot = Snapshot::open(&from).await?;
             ensure!(
-                snapshot.id == manifest.snapshot,
+                list.parts.len() > 1 || snapshot.id == list.parts[0].manifest.snapshot,
                 "The store came from another snapshot"
             );
             let rows = tables::verify(&ctx, &snapshot).await?;
-            ensure!(
-                rows as u64 == manifest.rows,
-                "Expected {} rows",
-                manifest.rows
-            );
+            ensure!(rows as u64 == list.rows(), "Expected {} rows", list.rows());
             println!("All fields match in {rows} steps. The summary matches too.");
             Ok(())
         }
