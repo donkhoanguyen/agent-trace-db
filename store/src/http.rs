@@ -15,14 +15,14 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use datafusion::common::DataFusionError;
-use datafusion::prelude::SessionContext;
 use futures::StreamExt;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio::net::TcpListener;
-use tokio::sync::Semaphore;
+use tokio::sync::{Mutex, Semaphore};
 
 use crate::serve::{Request, chunks};
+use crate::tables::Live;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Limits {
@@ -34,7 +34,7 @@ pub struct Limits {
 
 #[derive(Clone)]
 struct Server {
-    ctx: SessionContext,
+    store: Arc<Mutex<Live>>,
     /// One permit per query that runs.
     running: Arc<Semaphore>,
     /// One permit per query that runs or waits.
@@ -42,7 +42,7 @@ struct Server {
 }
 
 /// Serve until the process stops. There is no login, so only accept local addresses.
-pub async fn listen(ctx: SessionContext, address: SocketAddr, limits: Limits) -> Result<()> {
+pub async fn listen(store: Live, address: SocketAddr, limits: Limits) -> Result<()> {
     ensure!(
         address.ip().is_loopback(),
         "The server has no login. Use an address such as 127.0.0.1"
@@ -52,13 +52,13 @@ pub async fn listen(ctx: SessionContext, address: SocketAddr, limits: Limits) ->
         .with_context(|| address.to_string())?;
     // A test can ask for port 0 and read the real port here.
     println!("http://{}", listener.local_addr()?);
-    axum::serve(listener, router(ctx, limits)).await?;
+    axum::serve(listener, router(store, limits)).await?;
     Ok(())
 }
 
-pub fn router(ctx: SessionContext, limits: Limits) -> Router {
+pub fn router(store: Live, limits: Limits) -> Router {
     let server = Server {
-        ctx,
+        store: Arc::new(Mutex::new(store)),
         running: Arc::new(Semaphore::new(limits.queries)),
         accepted: Arc::new(Semaphore::new(limits.queries + limits.waiting)),
     };
@@ -86,7 +86,13 @@ async fn answer(State(server): State<Server>, body: Bytes) -> Response {
         Ok(request) => request,
         Err(error) => return refuse(StatusCode::BAD_REQUEST, &error.to_string()),
     };
-    let mut parts = match chunks(&server.ctx, request).await {
+    // Steps can arrive while we run. This query keeps the parts that it starts with.
+    let latest = server.store.lock().await.latest().await;
+    let ctx = match latest {
+        Ok(ctx) => ctx,
+        Err(error) => return failed(&error),
+    };
+    let mut parts = match chunks(&ctx, request).await {
         Ok(parts) => parts,
         Err(error) => return failed(&error),
     };
@@ -98,7 +104,7 @@ async fn answer(State(server): State<Server>, body: Bytes) -> Response {
     let rest = futures::stream::iter(first).chain(parts);
     let text = rest.map(move |part| {
         // Keep the places until the last byte is sent or the client leaves.
-        let _held = (&place, &turn);
+        let _held = (&place, &turn, &ctx);
         part.map(|(_, text)| Bytes::from(text))
             .map_err(|error| std::io::Error::other(format!("{error:#}")))
     });

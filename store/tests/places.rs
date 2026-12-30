@@ -5,6 +5,7 @@ use anyhow::Result;
 use common::steps;
 use datafusion::arrow::array::*;
 use datafusion::arrow::datatypes::{DataType, Field, Schema, TimestampMicrosecondType};
+use datafusion::parquet::arrow::ArrowWriter;
 use datafusion::prelude::SessionContext;
 use futures::StreamExt;
 use object_store::{ObjectStoreExt, memory::InMemory};
@@ -13,6 +14,7 @@ use std::sync::Arc;
 use tracestore::http::{Limits, router};
 use tracestore::remote::Place;
 use tracestore::storage::{Layout, Manifest, build};
+use tracestore::write::{Source, append};
 use tracestore::{files, tables};
 
 async fn store(folder: &Path, batches: Vec<RecordBatch>, layout: Layout) -> Result<()> {
@@ -190,6 +192,14 @@ async fn an_old_store_without_a_layout_still_opens() -> Result<()> {
     Ok(())
 }
 
+fn write(batch: &RecordBatch, path: &Path) -> Result<()> {
+    let file = std::fs::File::create(path)?;
+    let mut writer = ArrowWriter::try_new(file, batch.schema(), None)?;
+    writer.write(batch)?;
+    writer.close()?;
+    Ok(())
+}
+
 #[tokio::test]
 async fn a_folder_of_parquet_files_is_read_in_name_order() -> Result<()> {
     let folder = tempfile::tempdir()?;
@@ -200,12 +210,8 @@ async fn a_folder_of_parquet_files_is_read_in_name_order() -> Result<()> {
     std::fs::create_dir(&parts)?;
     std::fs::write(parts.join("notes.txt"), "not data")?;
     for (name, rows) in [("b", 100..200), ("a", 0..100)] {
-        let batch = batches[0].slice(rows.start, rows.len());
-        let file = std::fs::File::create(parts.join(format!("{name}.parquet")))?;
-        let mut writer =
-            datafusion::parquet::arrow::ArrowWriter::try_new(file, batch.schema(), None)?;
-        writer.write(&batch)?;
-        writer.close()?;
+        let path = parts.join(format!("{name}.parquet"));
+        write(&batches[0].slice(rows.start, rows.len()), &path)?;
     }
     let source = files::rows(files::list(&parts)?);
     let whole = futures::stream::iter([Ok(batches[0].clone())]);
@@ -218,11 +224,11 @@ async fn server(memory: usize, limits: Limits) -> Result<(tempfile::TempDir, Str
     let folder = tempfile::tempdir()?;
     let out = folder.path().join("store");
     store(&out, steps(60, 256, 300), Layout::default()).await?;
-    let ctx = tables::limited_session(Some(memory))?;
-    tables::add_store(&ctx, &out, "").await?;
+    let ctx = tables::limited_session(memory)?;
+    let live = tables::Live::open(ctx, Place::Local(out)).await?;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     let address = format!("http://{}/", listener.local_addr()?);
-    tokio::spawn(async move { axum::serve(listener, router(ctx, limits)).await });
+    tokio::spawn(async move { axum::serve(listener, router(live, limits)).await });
     Ok((folder, address))
 }
 
@@ -286,5 +292,34 @@ async fn a_query_above_the_memory_limit_fails_and_the_server_survives() -> Resul
     let (status, message) = ask(&address, "SELECT sum(length(input_messages)) FROM spans").await?;
     assert_eq!(status, 503, "{message}");
     assert_eq!(ask(&address, "SELECT 1").await?, (200, "1\n".into()));
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_server_shows_steps_that_arrive_later() -> Result<()> {
+    let limits = Limits {
+        queries: 2,
+        waiting: 10,
+    };
+    let (folder, address) = server(1 << 30, limits).await?;
+    let sql = "SELECT count(*) FROM spans";
+    assert_eq!(ask(&address, sql).await?.1, "3000\n");
+    let new = folder.path().join("new.parquet");
+    write(&steps(61, 4000, 10)[0].slice(3000, 50), &new)?;
+    let source = Source::open(&[new]).await?;
+    append(&folder.path().join("store"), &source).await?;
+    assert_eq!(ask(&address, sql).await?.1, "3050\n");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_store_with_other_columns_refuses_an_append() -> Result<()> {
+    let folder = tempfile::tempdir()?;
+    let out = folder.path().join("store");
+    store(&out, vec![attempts()], attempt_layout()).await?;
+    let new = folder.path().join("new.parquet");
+    write(&attempts(), &new)?;
+    let refused = append(&out, &Source::open(&[new]).await?).await;
+    assert!(format!("{:#}", refused.unwrap_err()).contains("own column layout"));
     Ok(())
 }

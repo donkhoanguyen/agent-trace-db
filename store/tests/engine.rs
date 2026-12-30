@@ -7,8 +7,9 @@ use datafusion::prelude::SessionContext;
 use futures::StreamExt;
 use std::io::Cursor;
 use tempfile::tempdir;
+use tracestore::remote::Place;
 use tracestore::serve::serve;
-use tracestore::tables::{add_store, compare, session};
+use tracestore::tables::{Live, add_store, compare, session};
 use tracestore::tsv;
 
 async fn tsv(ctx: &SessionContext, sql: &str) -> String {
@@ -99,14 +100,13 @@ async fn serve_frames_answers_and_survives_errors() -> Result<()> {
     let folder = tempdir()?;
     let out = folder.path().join("store");
     store(steps(2, 50, 1), &out, true).await?;
-    let ctx = session();
-    add_store(&ctx, &out, "").await?;
+    let mut live = Live::open(session(), Place::Local(out.clone())).await?;
     let requests = r#"{"sql": "SELECT count(*) FROM spans WHERE trace_id = $t", "params": {"t": "0001"}}
 {"sql": "SELECT nonsense"}
 {"sql": "SELECT * FROM spans", "format": "null"}
 "#;
     let mut answer = Vec::new();
-    serve(&ctx, Cursor::new(requests), &mut answer).await?;
+    serve(&mut live, Cursor::new(requests), &mut answer).await?;
     let answer = String::from_utf8(answer)?;
     let lines: Vec<_> = answer.lines().collect();
     assert_eq!(lines[..4], ["3", "50", "0", r#"{"rows":1}"#]);

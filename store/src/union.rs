@@ -6,17 +6,27 @@ use datafusion::common::{Result, plan_err};
 use datafusion::logical_expr::{Expr, TableProviderFilterPushDown, TableType};
 use datafusion::physical_plan::ExecutionPlan;
 use datafusion::physical_plan::union::UnionExec;
+use std::fmt;
 use std::sync::Arc;
+
+use crate::tables::OpenPart;
 
 /// Each part plans its own scan, so it can use its own statistics, order and index.
 /// With one part the plan is the same as before there were parts.
-#[derive(Debug)]
 pub struct Union {
     parts: Vec<Arc<dyn TableProvider>>,
+    /// Keeps the files of the parts on disk.
+    held: Vec<Arc<OpenPart>>,
+}
+
+impl fmt::Debug for Union {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "Union of {} parts", self.held.len())
+    }
 }
 
 impl Union {
-    pub fn new(parts: Vec<Arc<dyn TableProvider>>) -> Result<Self> {
+    pub fn new(parts: Vec<Arc<dyn TableProvider>>, held: Vec<Arc<OpenPart>>) -> Result<Self> {
         let Some(first) = parts.first() else {
             return plan_err!("The store has no parts");
         };
@@ -32,7 +42,7 @@ impl Union {
                 return plan_err!("The parts have different fields");
             }
         }
-        Ok(Self { parts })
+        Ok(Self { parts, held })
     }
 }
 

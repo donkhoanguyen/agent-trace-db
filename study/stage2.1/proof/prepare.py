@@ -58,7 +58,7 @@ def build(name, source, *flags):
     built = timed(f'build {name}', lambda: json.loads(
         subprocess.check_output([*command, 'build', '--from', source, *flags])))
     timed(f'verify {name}', lambda: subprocess.check_output(
-        [*command, 'verify', '--from', source], text=True).strip())
+        [*command, 'verify', '--sorted', '--from', source], text=True).strip())
     checked.touch()
     return built
 
@@ -90,6 +90,11 @@ def base():
                         f"INSERT INTO tracedb.{name} SELECT * FROM remote('127.0.0.1:19090', tracedb.{table})",
                         max_threads=2, max_insert_threads=1))
                     timed(f'{name} merge', lambda: one_part(name))
+                    # Delete the small parts now. ClickHouse would do it later, during the test.
+                    run(f'ALTER TABLE tracedb.{name} MODIFY SETTING old_parts_lifetime = 1')
+            while run("SELECT count() FROM system.parts WHERE NOT active AND database='tracedb'").strip() != '0':
+                time.sleep(2)
+            time.sleep(5)
 
 
 def other():

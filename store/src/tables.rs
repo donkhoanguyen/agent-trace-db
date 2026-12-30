@@ -4,16 +4,22 @@ use datafusion::arrow::array::{Array, ArrayRef};
 use datafusion::arrow::compute::cast;
 use datafusion::arrow::datatypes::{DataType, TimeUnit};
 use datafusion::arrow::record_batch::RecordBatch;
-use datafusion::catalog::TableProvider;
+use datafusion::catalog::{
+    CatalogProvider, CatalogProviderList, MemoryCatalogProvider, MemoryCatalogProviderList,
+    MemorySchemaProvider, TableProvider,
+};
 use datafusion::common::{ParamValues, ScalarValue};
 use datafusion::dataframe::DataFrame;
 use datafusion::datasource::file_format::parquet::ParquetFormat;
 use datafusion::datasource::listing::{
     ListingOptions, ListingTable, ListingTableConfig, ListingTableUrl,
 };
+use datafusion::execution::SessionStateBuilder;
 use datafusion::execution::runtime_env::RuntimeEnvBuilder;
 use datafusion::prelude::{SessionConfig, SessionContext, ident};
 use futures::{Stream, StreamExt};
+use std::collections::HashMap;
+use std::fs::File;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -21,21 +27,38 @@ use crate::functions;
 use crate::rebuild::Spans;
 use crate::remote::Place;
 use crate::snapshot::Snapshot;
-use crate::storage::{
-    Layout,
-    parts::{LIST, Part, PartList},
-};
+use crate::storage::parts::{LIST, Part, PartList};
+use crate::storage::{Layout, Manifest, publish::hold};
 use crate::union::Union;
 
 pub fn session() -> SessionContext {
-    limited_session(None).expect("the default settings are valid")
+    session_with(SessionConfig::new(), None).expect("the default settings are valid")
 }
 
-/// `memory` limits the bytes that all queries of this session may reserve together.
+/// For a server. `memory` limits the bytes that all queries may reserve together.
 /// Sorting, grouping and rebuilding reserve memory. Reading Parquet does not, so the
 /// process can use more than this.
-pub fn limited_session(memory: Option<usize>) -> Result<SessionContext> {
-    let mut config = SessionConfig::new().with_information_schema(true);
+pub fn limited_session(memory: usize) -> Result<SessionContext> {
+    session_with(SessionConfig::new(), Some(memory))
+}
+
+/// For reading new steps, whose inputs are long.
+pub fn session_with_batch(rows: usize) -> Result<SessionContext> {
+    session_with(SessionConfig::new().with_batch_size(rows), None)
+}
+
+/// For a merge. Read each file from start to end, with the types that it stores.
+pub fn merge_session() -> Result<SessionContext> {
+    let mut config = SessionConfig::new()
+        .with_batch_size(1024)
+        .with_target_partitions(1);
+    let parquet = &mut config.options_mut().execution.parquet;
+    parquet.schema_force_view_types = false;
+    session_with(config, None)
+}
+
+fn session_with(config: SessionConfig, memory: Option<usize>) -> Result<SessionContext> {
+    let mut config = config.with_information_schema(true);
     // Check filters first, then decode text only for the rows that match.
     config.options_mut().execution.parquet.pushdown_filters = true;
     let mut runtime = RuntimeEnvBuilder::new();
@@ -47,21 +70,33 @@ pub fn limited_session(memory: Option<usize>) -> Result<SessionContext> {
     Ok(ctx)
 }
 
+/// Parquet files whose rows are in run order.
+pub async fn sorted_files(
+    ctx: &SessionContext,
+    paths: &[String],
+) -> Result<Arc<dyn TableProvider>> {
+    parquet(ctx, paths, Some(&Layout::default().by_run())).await
+}
+
+/// Parquet files with rows in any order.
+pub async fn files(ctx: &SessionContext, paths: &[String]) -> Result<Arc<dyn TableProvider>> {
+    parquet(ctx, paths, None).await
+}
+
 async fn parquet(
     ctx: &SessionContext,
     paths: &[String],
-    order: &[&str],
+    order: Option<&[&str]>,
 ) -> Result<Arc<dyn TableProvider>> {
     let state = ctx.state();
+    // `ident` keeps capitals in a name.
+    let order = order.map(|names| {
+        let columns = names.iter().map(|name| ident(*name).sort(true, false));
+        columns.collect::<Vec<_>>()
+    });
     let options = ListingOptions::new(Arc::new(ParquetFormat::default()))
         .with_session_config_options(state.config())
-        .with_file_sort_order(vec![
-            // Column names can have capitals, so do not parse them as SQL.
-            order
-                .iter()
-                .map(|name| ident(*name).sort(true, false))
-                .collect(),
-        ]);
+        .with_file_sort_order(order.into_iter().collect());
     let paths = paths
         .iter()
         .map(ListingTableUrl::parse)
@@ -83,8 +118,8 @@ pub struct PartTables {
 async fn open_part(ctx: &SessionContext, store: &Place, part: &Part) -> Result<PartTables> {
     let layout = &part.manifest.layout;
     let url = |name: &str| Ok::<_, anyhow::Error>([store.url(&part.file(name))?]);
-    let steps = parquet(ctx, &url("steps.parquet")?, &layout.by_run()).await?;
-    let summary = parquet(ctx, &url("summary.parquet")?, &layout.by_time()).await?;
+    let steps = parquet(ctx, &url("steps.parquet")?, Some(&layout.by_run())).await?;
+    let summary = parquet(ctx, &url("summary.parquet")?, Some(&layout.by_time())).await?;
     if !part.manifest.shared_messages {
         return Ok(PartTables {
             spans: steps,
@@ -100,42 +135,137 @@ async fn open_part(ctx: &SessionContext, store: &Place, part: &Part) -> Result<P
         spans: Arc::new(spans),
         summary,
         steps: Some(steps),
-        pieces: Some(parquet(ctx, &url("pieces.parquet")?, &order).await?),
+        pieces: Some(parquet(ctx, &url("pieces.parquet")?, Some(&order)).await?),
     })
+}
+
+/// One part and the lock that keeps its files on disk.
+pub struct OpenPart {
+    pub tables: PartTables,
+    _lock: Option<File>,
+}
+
+type OpenParts = HashMap<String, Arc<OpenPart>>;
+
+/// Open every part in the list. Take parts that are already open from `known`.
+async fn open_parts(
+    ctx: &SessionContext,
+    store: &Place,
+    known: &OpenParts,
+) -> Result<(PartList, OpenParts)> {
+    let (list, locks) = match store {
+        Place::Local(folder) => hold(folder, |part| known.contains_key(&part.folder))?,
+        // Nobody merges or deletes parts on S3, so there is nothing to lock.
+        Place::Remote { .. } => {
+            let list = PartList::parse(&store.read(LIST).await?)?;
+            let locks = list.parts.iter().map(|_| None).collect();
+            (list, locks)
+        }
+    };
+    store.register(ctx);
+    let mut open = OpenParts::new();
+    for (part, lock) in list.parts.iter().zip(locks) {
+        let name = part.folder.clone();
+        let found = match known.get(&name) {
+            Some(part) => part.clone(),
+            None => Arc::new(OpenPart {
+                tables: open_part(ctx, store, part).await?,
+                _lock: lock,
+            }),
+        };
+        open.insert(name, found);
+    }
+    Ok((list, open))
+}
+
+fn register(ctx: &SessionContext, list: &PartList, open: &OpenParts, prefix: &str) -> Result<()> {
+    let parts: Vec<_> = list.parts.iter().map(|p| open[&p.folder].clone()).collect();
+    type Pick = fn(&PartTables) -> Option<Arc<dyn TableProvider>>;
+    let tables: [(&str, Pick); 4] = [
+        ("spans", |part| Some(part.spans.clone())),
+        ("summary", |part| Some(part.summary.clone())),
+        ("steps", |part| part.steps.clone()),
+        ("pieces", |part| part.pieces.clone()),
+    ];
+    for (name, pick) in tables {
+        let found: Option<Vec<_>> = parts.iter().map(|part| pick(&part.tables)).collect();
+        if let Some(found) = found {
+            let table = Union::new(found, parts.clone())?;
+            ctx.register_table(format!("{prefix}{name}"), Arc::new(table))?;
+        }
+    }
+    Ok(())
 }
 
 /// Add `{prefix}spans`, `{prefix}summary` and, if the store shares messages,
 /// `{prefix}steps` and `{prefix}pieces`. Each table covers every part.
+///
+/// The tables show the list of parts at this moment and never change. Their files stay
+/// on disk until the context is dropped, so keep it until the last row is read.
 pub async fn add_store(ctx: &SessionContext, store: &Path, prefix: &str) -> Result<PartList> {
     add_place(ctx, &Place::Local(store.into()), prefix).await
 }
 
 /// The same for a store in a folder or on S3.
 pub async fn add_place(ctx: &SessionContext, store: &Place, prefix: &str) -> Result<PartList> {
-    let text = store.read(LIST).await;
-    let list = PartList::parse(&text.context("Build the store first")?)?;
-    store.register(ctx);
-    let mut parts = Vec::with_capacity(list.parts.len());
-    for part in &list.parts {
-        parts.push(open_part(ctx, store, part).await?);
-    }
-    let add = |name: &str, tables: Option<Vec<Arc<dyn TableProvider>>>| -> Result<()> {
-        if let Some(tables) = tables {
-            ctx.register_table(format!("{prefix}{name}"), Arc::new(Union::new(tables)?))?;
-        }
-        Ok(())
-    };
-    add(
-        "spans",
-        parts.iter().map(|p| Some(p.spans.clone())).collect(),
-    )?;
-    add(
-        "summary",
-        parts.iter().map(|p| Some(p.summary.clone())).collect(),
-    )?;
-    add("steps", parts.iter().map(|p| p.steps.clone()).collect())?;
-    add("pieces", parts.iter().map(|p| p.pieces.clone()).collect())?;
+    let (list, open) = open_parts(ctx, store, &OpenParts::new()).await?;
+    register(ctx, &list, &open, prefix)?;
     Ok(list)
+}
+
+/// A store that others may write to while this program runs.
+pub struct Live {
+    store: Place,
+    text: Vec<u8>,
+    open: OpenParts,
+    ctx: SessionContext,
+}
+
+impl Live {
+    /// Add the store's tables to a context that may also have other tables.
+    pub async fn open(ctx: SessionContext, store: Place) -> Result<Self> {
+        let text = store.read(LIST).await?;
+        let (list, open) = open_parts(&ctx, &store, &OpenParts::new()).await?;
+        register(&ctx, &list, &open, "")?;
+        Ok(Self {
+            store,
+            text,
+            open,
+            ctx,
+        })
+    }
+
+    /// The tables for one query. If the list of parts changed, make a new context.
+    /// A query that still uses the old context keeps the old list and its files.
+    pub async fn latest(&mut self) -> Result<SessionContext> {
+        // A store on S3 does not change, so do not ask for its list each time.
+        if matches!(self.store, Place::Remote { .. }) {
+            return Ok(self.ctx.clone());
+        }
+        let text = self.store.read(LIST).await?;
+        if text != self.text {
+            let state = SessionStateBuilder::new_from_existing(self.ctx.state());
+            let (catalogs, catalog) = (
+                MemoryCatalogProviderList::new(),
+                MemoryCatalogProvider::new(),
+            );
+            catalog.register_schema("public", Arc::new(MemorySchemaProvider::new()))?;
+            catalogs.register_catalog("datafusion".into(), Arc::new(catalog));
+            let ctx =
+                SessionContext::new_with_state(state.with_catalog_list(Arc::new(catalogs)).build());
+            let (list, open) = open_parts(&ctx, &self.store, &self.open).await?;
+            register(&ctx, &list, &open, "")?;
+            // Keep the other tables, such as an Iceberg snapshot.
+            let catalog = self.ctx.catalog("datafusion").context("catalog")?;
+            for name in catalog.schema("public").context("schema")?.table_names() {
+                if !ctx.table_exist(&name)? {
+                    ctx.register_table(&name, self.ctx.table_provider(&name).await?)?;
+                }
+            }
+            (self.text, self.open, self.ctx) = (text, open, ctx);
+        }
+        Ok(self.ctx.clone())
+    }
 }
 
 /// Add the same data files twice. `iceberg` uses iceberg-rust to plan and read
@@ -144,7 +274,7 @@ pub async fn add_place(ctx: &SessionContext, store: &Place, prefix: &str) -> Res
 pub async fn add_iceberg(ctx: &SessionContext, metadata: &Path) -> Result<Snapshot> {
     let snapshot = Snapshot::open(metadata).await?;
     ctx.register_table("iceberg", snapshot.provider().await?)?;
-    let files = parquet(ctx, &snapshot.files, &Layout::default().by_run()).await?;
+    let files = sorted_files(ctx, &snapshot.files).await?;
     ctx.register_table("iceberg_files", files)?;
     Ok(snapshot)
 }
@@ -165,35 +295,67 @@ pub async fn query(
     Ok(frame.with_param_values(ParamValues::Map(values.collect()))?)
 }
 
-/// Rebuild every row and compare every field with the snapshot. Returns the row count.
-pub async fn verify(ctx: &SessionContext, snapshot: &Snapshot) -> Result<usize> {
-    verify_rows(ctx, &Layout::default(), snapshot.rows().await?).await
+/// Check the store against itself: every total, every step once, and a summary that
+/// agrees with the steps. This rebuilds every input. Returns the row count.
+pub async fn check(ctx: &SessionContext, list: &PartList) -> Result<usize> {
+    let number = async |sql: &str| -> Result<u64> {
+        let found = ctx.sql(sql).await?.collect().await?;
+        let value = ScalarValue::try_from_array(found[0].column(0), 0)?;
+        Ok(value.cast_to(&DataType::UInt64)?.to_string().parse()?)
+    };
+    let total = |pick: fn(&Manifest) -> u64| -> u64 {
+        list.parts.iter().map(|part| pick(&part.manifest)).sum()
+    };
+    let layout = &list.parts[0].manifest.layout;
+    let (key, input) = (quoted(&layout.key()), quoted(&[&layout.shared]));
+    let steps = format!("SELECT count(*) FROM (SELECT DISTINCT {key} FROM spans)");
+    let inputs = format!("SELECT count({input}) FROM spans");
+    let bytes = format!("SELECT coalesce(sum(octet_length({input})), 0) FROM spans");
+    for (name, sql, expected) in [
+        ("steps", "SELECT count(*) FROM spans", list.rows()),
+        ("different steps", &steps, list.rows()),
+        ("inputs", &inputs, total(|m| m.inputs)),
+        ("bytes of input", &bytes, total(|m| m.input_bytes)),
+    ] {
+        let found = number(sql).await?;
+        ensure!(
+            found == expected,
+            "Found {found} {name}, expected {expected}"
+        );
+    }
+    let (fields, order) = (quoted(&layout.summary), quoted(&layout.by_time()));
+    let sorted = |table| format!("SELECT {fields} FROM {table} ORDER BY {order}");
+    let full = ctx.sql(&sorted("spans")).await?.execute_stream().await?;
+    let small = ctx.sql(&sorted("summary")).await?.execute_stream().await?;
+    let rows = compare(full.map(|batch| Ok(batch?)), small.map(|batch| Ok(batch?))).await?;
+    ensure!(rows as u64 == list.rows(), "The summary has {rows} rows");
+    Ok(rows)
 }
 
-/// The same for any source whose rows are in the order of the layout.
+/// Column names can have capitals, so SQL text needs quotes around them.
+fn quoted(names: &[impl AsRef<str>]) -> String {
+    let names = names.iter().map(|name| format!("\"{}\"", name.as_ref()));
+    names.collect::<Vec<_>>().join(", ")
+}
+
+/// Rebuild every step in run order and compare every field with the source.
+pub async fn verify(
+    ctx: &SessionContext,
+    source: impl Stream<Item = Result<RecordBatch>> + Unpin,
+) -> Result<usize> {
+    verify_rows(ctx, &Layout::default(), source).await
+}
+
+/// The same for a source whose rows are in the order of this layout.
 pub async fn verify_rows(
     ctx: &SessionContext,
     layout: &Layout,
     source: impl Stream<Item = Result<RecordBatch>> + Unpin,
 ) -> Result<usize> {
-    let sql = format!("SELECT * FROM spans ORDER BY {}", list(&layout.by_run()));
+    let order = quoted(&layout.by_run());
+    let sql = format!("SELECT * FROM spans ORDER BY {order}");
     let ours = ctx.sql(&sql).await?.execute_stream().await?;
-    let rows = compare(source, ours.map(|batch| Ok(batch?))).await?;
-    let (fields, order) = (list(&layout.summary), list(&layout.by_time()));
-    let sorted = |table| format!("SELECT {fields} FROM {table} ORDER BY {order}");
-    let full = ctx.sql(&sorted("spans")).await?.execute_stream().await?;
-    let small = ctx.sql(&sorted("summary")).await?.execute_stream().await?;
-    let short = compare(full.map(|batch| Ok(batch?)), small.map(|batch| Ok(batch?))).await?;
-    ensure!(
-        short == rows,
-        "The summary has {short} rows, expected {rows}"
-    );
-    Ok(rows)
-}
-
-fn list(names: &[impl AsRef<str>]) -> String {
-    let names = names.iter().map(|name| format!("\"{}\"", name.as_ref()));
-    names.collect::<Vec<_>>().join(", ")
+    compare(source, ours.map(|batch| Ok(batch?))).await
 }
 
 /// Compare two streams of rows whose batches can have different lengths.

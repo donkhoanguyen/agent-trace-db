@@ -142,7 +142,7 @@ async fn same_answers(folder: &Path, metadata: &Path) -> Result<()> {
     add_store(&ctx, &whole, "control_").await?;
     let snapshot = add_iceberg(&ctx, metadata).await?;
     assert_eq!(snapshot.files.len(), 2);
-    assert_eq!(verify(&ctx, &snapshot).await?, RUNS * STEPS);
+    assert_eq!(verify(&ctx, snapshot.rows().await?).await?, RUNS * STEPS);
     // Both sides of a comparison could lose the same times, so count them as well.
     let ended = (0..STEPS).filter(|step| step % 9 != 0).count() * RUNS;
     for table in ["spans", "iceberg", "iceberg_files", "control_spans"] {
@@ -251,7 +251,7 @@ async fn commands_work_from_build_to_search() -> Result<()> {
         !run(&["build", "--from", from])?.status.success(),
         "a store is never overwritten"
     );
-    assert_eq!(lines(&["verify", "--from", from])?, 1);
+    assert_eq!(lines(&["verify", "--from", from])?, 2);
     // One extra line holds the column names.
     assert_eq!(lines(&["trace", "0007"])?, STEPS + 1);
     assert_eq!(lines(&["trace", "0007", "--full"])?, STEPS + 1);

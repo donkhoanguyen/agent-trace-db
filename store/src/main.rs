@@ -7,9 +7,9 @@ use std::io::{BufWriter, Write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
-use tracestore::{
-    files, http, remote::Place, serve::serve, snapshot::Snapshot, storage, tables, tsv,
-};
+use tracestore::storage::{self, Layout};
+use tracestore::write::{self, Source};
+use tracestore::{files, http, remote::Place, serve::serve, snapshot::Snapshot, tables, tsv};
 
 /// Store repeated conversation messages once per run and query them with DataFusion.
 #[derive(Parser)]
@@ -37,10 +37,27 @@ enum Action {
         #[arg(long)]
         layout: Option<PathBuf>,
     },
-    /// Rebuild every step and compare every field with the snapshot.
-    Verify {
+    /// Add new steps as one more part. They can come in any order.
+    Append {
+        /// Parquet files, or one Iceberg metadata.json file. The fields must match the store.
+        #[arg(long, required = true, num_args = 1..)]
+        from: Vec<PathBuf>,
+    },
+    /// Merge parts into one. Queries and appends can continue.
+    Compact {
+        /// Merge only the parts that are smaller than this many megabytes.
         #[arg(long)]
-        from: PathBuf,
+        below: Option<u64>,
+    },
+    /// Check that all parts agree with their totals and hold no step twice.
+    Verify {
+        /// Also compare every field with the source. Name one Iceberg metadata.json file,
+        /// or all Parquet files that the store came from.
+        #[arg(long, num_args = 1..)]
+        from: Vec<PathBuf>,
+        /// The Parquet files are in run order. Compare them without reading all into memory.
+        #[arg(long)]
+        sorted: bool,
     },
     /// Print one run in time order.
     Trace {
@@ -136,6 +153,15 @@ fn is_iceberg(path: &Path) -> bool {
     path.extension().is_some_and(|end| end == "json")
 }
 
+/// Only a local store can change.
+fn local(store: &str) -> Result<&Path> {
+    ensure!(
+        !store.contains("://"),
+        "A store on S3 is read-only. Change a local copy, then upload it"
+    );
+    Ok(Path::new(store))
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
@@ -145,11 +171,7 @@ async fn main() -> Result<()> {
         layout,
     } = &cli.command
     {
-        ensure!(
-            !cli.store.contains("://"),
-            "Build the store in a local folder, then copy it"
-        );
-        let out = Path::new(&cli.store);
+        let out = local(&cli.store)?;
         let mut manifest = storage::Manifest {
             source: from.canonicalize()?.display().to_string(),
             shared_messages: !whole_inputs,
@@ -169,28 +191,88 @@ async fn main() -> Result<()> {
         return Ok(());
     }
 
-    let ctx = tables::limited_session(match cli.command {
-        Action::Http { memory_mb, .. } => Some(memory_mb << 20),
-        _ => None,
-    })?;
+    match &cli.command {
+        Action::Append { from } => {
+            let done = write::append(local(&cli.store)?, &Source::open(from).await?).await?;
+            println!("{}", serde_json::to_string(&done)?);
+            return Ok(());
+        }
+        Action::Compact { below } => {
+            let below = below.map(|megabytes| megabytes * 1_000_000);
+            let done = write::compact(local(&cli.store)?, below).await?;
+            println!("{}", serde_json::to_string(&done)?);
+            return Ok(());
+        }
+        _ => {}
+    }
+
+    if let Action::Serve { iceberg, control } = &cli.command {
+        let ctx = tables::session();
+        if let Some(path) = iceberg {
+            tables::add_iceberg(&ctx, path).await?;
+        }
+        if let Some(path) = control {
+            tables::add_place(&ctx, &Place::open(path)?, "control_").await?;
+        }
+        let mut store = tables::Live::open(ctx, Place::open(&cli.store)?).await?;
+        let input = std::io::stdin().lock();
+        return serve(&mut store, input, std::io::stdout().lock()).await;
+    }
+
+    if let Action::Http {
+        listen,
+        queries,
+        waiting,
+        memory_mb,
+        control,
+    } = &cli.command
+    {
+        let ctx = tables::limited_session(memory_mb << 20)?;
+        if let Some(path) = control {
+            tables::add_place(&ctx, &Place::open(path)?, "control_").await?;
+        }
+        let store = tables::Live::open(ctx, Place::open(&cli.store)?).await?;
+        let limits = http::Limits {
+            queries: *queries,
+            waiting: *waiting,
+        };
+        return http::listen(store, *listen, limits).await;
+    }
+
+    let ctx = tables::session();
     let list = tables::add_place(&ctx, &Place::open(&cli.store)?, "").await?;
     let sql = |text: &str| text.replace("{table}", "spans");
     match cli.command {
-        Action::Build { .. } => unreachable!("handled above"),
-        Action::Verify { from } => {
-            let rows = if is_iceberg(&from) {
-                let snapshot = Snapshot::open(&from).await?;
-                ensure!(
-                    list.parts.len() > 1 || snapshot.id == list.parts[0].manifest.snapshot,
-                    "The store came from another snapshot"
-                );
-                tables::verify(&ctx, &snapshot).await?
-            } else {
-                let source = files::rows(files::list(&from)?);
-                tables::verify_rows(&ctx, &list.parts[0].manifest.layout, source).await?
+        Action::Build { .. }
+        | Action::Append { .. }
+        | Action::Compact { .. }
+        | Action::Http { .. }
+        | Action::Serve { .. } => unreachable!("handled above"),
+        Action::Verify { from, sorted } => {
+            let rows = tables::check(&ctx, &list).await?;
+            println!("All {rows} steps agree with the totals and the summary.");
+            if from.is_empty() {
+                return Ok(());
+            }
+            // One snapshot is in run order already. Read other sources into memory first.
+            let compared = match from.as_slice() {
+                [path] if path.extension().is_some_and(|end| end == "json") => {
+                    let snapshot = Snapshot::open(path).await?;
+                    tables::verify(&ctx, snapshot.rows().await?).await?
+                }
+                paths if sorted || list.parts[0].manifest.layout != Layout::default() => {
+                    let paths = paths.iter().map(|path| files::list(path));
+                    let paths = paths.collect::<Result<Vec<_>>>()?.concat();
+                    let layout = &list.parts[0].manifest.layout;
+                    tables::verify_rows(&ctx, layout, files::rows(paths)).await?
+                }
+                paths => write::verify(&ctx, local(&cli.store)?, &list, paths).await?,
             };
-            ensure!(rows as u64 == list.rows(), "Expected {} rows", list.rows());
-            println!("All fields match in {rows} steps. The summary matches too.");
+            ensure!(
+                compared == rows,
+                "Compared {compared} steps, expected {rows}"
+            );
+            println!("All fields match the source in {rows} steps.");
             Ok(())
         }
         Action::Trace { id, full } => {
@@ -231,27 +313,6 @@ async fn main() -> Result<()> {
                 tables::add_iceberg(&ctx, &path).await?;
             }
             show(&ctx, &query, &[]).await
-        }
-        Action::Http {
-            listen,
-            queries,
-            waiting,
-            control,
-            ..
-        } => {
-            if let Some(path) = control {
-                tables::add_place(&ctx, &Place::open(&path)?, "control_").await?;
-            }
-            http::listen(ctx, listen, http::Limits { queries, waiting }).await
-        }
-        Action::Serve { iceberg, control } => {
-            if let Some(path) = iceberg {
-                tables::add_iceberg(&ctx, &path).await?;
-            }
-            if let Some(path) = control {
-                tables::add_place(&ctx, &Place::open(&path)?, "control_").await?;
-            }
-            serve(&ctx, std::io::stdin().lock(), std::io::stdout().lock()).await
         }
     }
 }
