@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Get a small S3-compatible server. MinIO no longer offers its programs for download.
+set -euo pipefail
+bin="${1:?Usage: setup FOLDER, for example .local/bin}"
+version=1.12.0
+sha=3d7f2cf798db0d50029af945a713cf0377b67a50d314b0ad3f4b0fe47970d7b6
+name="versitygw_v${version}_Linux_arm64"
+[[ $(uname -sm) == "Linux aarch64" ]] || { echo "This script only knows Linux on ARM" >&2; exit 1; }
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+curl -fsSL "https://github.com/versity/versitygw/releases/download/v$version/$name.tar.gz" -o "$work/file.tar.gz"
+echo "$sha  $work/file.tar.gz" | sha256sum --check --status
+tar xzf "$work/file.tar.gz" -C "$work"
+install -m 755 "$work/$name/versitygw" "$bin/versitygw"
+"$bin/versitygw" --version

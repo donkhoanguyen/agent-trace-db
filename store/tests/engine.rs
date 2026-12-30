@@ -7,6 +7,7 @@ use datafusion::prelude::SessionContext;
 use futures::StreamExt;
 use std::io::Cursor;
 use tempfile::tempdir;
+use tracestore::remote::Place;
 use tracestore::serve::serve;
 use tracestore::tables::{Live, add_store, compare, session};
 use tracestore::tsv;
@@ -93,7 +94,10 @@ async fn plans_rebuild_only_when_asked_and_keep_run_order() -> Result<()> {
     assert!(!full.contains("SortExec"), "{full}");
     // The merge must see piece numbers, not joined inputs.
     let place = |name: &str| full.find(name).unwrap_or(usize::MAX);
-    assert!(place("RebuildExec") < place("SortPreservingMergeExec"), "{full}");
+    assert!(
+        place("RebuildExec") < place("SortPreservingMergeExec"),
+        "{full}"
+    );
     Ok(())
 }
 
@@ -102,7 +106,7 @@ async fn serve_frames_answers_and_survives_errors() -> Result<()> {
     let folder = tempdir()?;
     let out = folder.path().join("store");
     store(steps(2, 50, 1), &out, true).await?;
-    let mut live = Live::open(session(), &out).await?;
+    let mut live = Live::open(session(), Place::Local(out.clone())).await?;
     let requests = r#"{"sql": "SELECT count(*) FROM spans WHERE trace_id = $t", "params": {"t": "0001"}}
 {"sql": "SELECT nonsense"}
 {"sql": "SELECT * FROM spans", "format": "null"}
@@ -123,12 +127,16 @@ async fn long_answers_keep_their_order() -> Result<()> {
     let folder = tempdir()?;
     let out = folder.path().join("store");
     store(steps(2, 50, 50_000), &out, true).await?;
-    let ctx = session();
-    add_store(&ctx, &out, "").await?;
+    let mut live = Live::open(session(), Place::Local(out)).await?;
     // Several threads write this answer of more than 100 MB.
     let sql = "SELECT * FROM spans ORDER BY trace_id, start_time, span_id";
     let mut answer = Vec::new();
-    serve(&ctx, Cursor::new(format!("{{\"sql\": \"{sql}\"}}\n")), &mut answer).await?;
+    serve(
+        &mut live,
+        Cursor::new(format!("{{\"sql\": \"{sql}\"}}\n")),
+        &mut answer,
+    )
+    .await?;
     let (mut rest, mut text, mut chunks) = (&answer[..], Vec::new(), 0);
     loop {
         let end = rest.iter().position(|b| *b == b'\n').unwrap();

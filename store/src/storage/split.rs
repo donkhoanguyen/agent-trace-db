@@ -145,7 +145,11 @@ mod tests {
             for word in ["a", "b", "ab", "1", "1a"] {
                 let find = memchr::memmem::Finder::new(word);
                 let has = |text: &str| has_token(text.as_bytes(), &find, word.len());
-                assert_eq!(has(&text), pieces.iter().any(|p| has(p)), "{word} in {text}");
+                assert_eq!(
+                    has(&text),
+                    pieces.iter().any(|p| has(p)),
+                    "{word} in {text}"
+                );
             }
         }
         assert!(cuts > 10_000);

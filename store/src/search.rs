@@ -22,13 +22,13 @@ use memchr::memmem::Finder;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::path::Path;
-use std::sync::{Arc, OnceLock};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock};
 
 use crate::functions::{HAS_TOKEN, has_token, is_word};
 use crate::storage::file::StoredFile;
-use crate::storage::pieces::PieceFile;
-use crate::storage::{INPUT, LONG_TEXT, PIECES};
+
+use crate::storage::{Layout, PIECES};
 use index::{Entry, Index};
 
 /// A filter that only asks for words in text fields.
@@ -39,16 +39,16 @@ pub enum Words {
     Any(Vec<Words>),
 }
 
-impl Words {
+impl Search {
     /// None if any part of the filter needs something else. A missing text gives NULL
     /// instead of false, but AND and OR keep the same rows for both. NOT would not.
-    pub fn parse(filter: &Expr) -> Option<Self> {
+    pub fn parse(&self, filter: &Expr) -> Option<Words> {
         match filter {
             Expr::BinaryExpr(both) => {
-                let sides = || Some(vec![Self::parse(&both.left)?, Self::parse(&both.right)?]);
+                let sides = || Some(vec![self.parse(&both.left)?, self.parse(&both.right)?]);
                 match both.op {
-                    Operator::And => sides().map(Self::All),
-                    Operator::Or => sides().map(Self::Any),
+                    Operator::And => sides().map(Words::All),
+                    Operator::Or => sides().map(Words::Any),
                     _ => None,
                 }
             }
@@ -64,8 +64,8 @@ impl Words {
                     return None;
                 };
                 let (field, word) = (column.name.clone(), word.try_as_str()??.to_owned());
-                let known = LONG_TEXT.contains(&field.as_str()) && is_word(&word);
-                known.then_some(Self::One { field, word })
+                let known = self.layout.long_text.contains(&field) && is_word(&word);
+                known.then_some(Words::One { field, word })
             }
             _ => None,
         }
@@ -76,7 +76,8 @@ impl Words {
 #[derive(Debug)]
 pub struct Search {
     steps: StoredFile,
-    pieces: Arc<PieceFile>,
+    pieces: StoredFile,
+    layout: Layout,
     index: Option<Index>,
     /// Filled when a search first needs the row group. All of them use about 8 MB for
     /// the 13.2 million piece numbers of the Exgentic steps.
@@ -85,13 +86,15 @@ pub struct Search {
 
 impl Search {
     /// A part without a word index still gives the same answers.
-    pub fn open(part: &Path, pieces: Arc<PieceFile>) -> Result<Self> {
+    pub fn open(part: &Path, layout: &Layout) -> Result<Self> {
         let steps = StoredFile::open(&part.join("steps.parquet"))?;
-        let index = Index::open(part, steps.rows(), pieces.file.rows())?;
+        let pieces = StoredFile::open(&part.join("pieces.parquet"))?;
+        let index = Index::open(part, steps.rows(), pieces.rows())?;
         let uses = steps.groups().map(|_| OnceLock::new()).collect();
         Ok(Self {
             steps,
             pieces,
+            layout: layout.clone(),
             index,
             uses,
         })
@@ -114,8 +117,8 @@ impl Search {
             Words::All(parts) => join(parts, |a, b| a & b),
             Words::Any(parts) => join(parts, |a, b| a | b),
             Words::One { field, word } => {
-                let (file, column) = match field == INPUT {
-                    true => (&self.pieces.file, "text"),
+                let (file, column) = match field == &self.layout.shared {
+                    true => (&self.pieces, "text"),
                     false => (&self.steps, field.as_str()),
                 };
                 let found = match &self.index {
@@ -127,7 +130,7 @@ impl Search {
                     }
                     None => scan(file, column, word)?,
                 };
-                match field == INPUT {
+                match field == &self.layout.shared {
                     true => self.steps_with(&found),
                     false => Ok(found),
                 }
@@ -186,15 +189,14 @@ impl Search {
         Ok(Some(small(*low)?..small(*high)? + 1))
     }
 
-    /// Make a plan that reads steps read only these rows.
+    /// Make a plan that reads only these rows.
     pub fn restrict(
         &self,
         plan: Arc<dyn ExecutionPlan>,
         rows: &BooleanBuffer,
     ) -> Result<Arc<dyn ExecutionPlan>> {
         let scan = plan.downcast_ref::<DataSourceExec>();
-        let Some(scan) =
-            scan.and_then(|scan| scan.data_source().downcast_ref::<FileScanConfig>())
+        let Some(scan) = scan.and_then(|scan| scan.data_source().downcast_ref::<FileScanConfig>())
         else {
             return internal_err!("Expected a plan that reads the steps file");
         };

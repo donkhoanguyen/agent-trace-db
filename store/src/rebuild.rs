@@ -27,9 +27,10 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use crate::search::{Search, Words};
+use crate::storage::PIECES;
 use crate::storage::pieces::PieceFile;
-use crate::storage::{INPUT, PIECES};
 use crate::tsv;
+use datafusion::execution::memory_pool::{MemoryConsumer, MemoryReservation};
 
 /// Give one thread about this much input text to join.
 const JOB_BYTES: usize = 4 << 20;
@@ -40,6 +41,7 @@ const READ_PIECES: i64 = 4096;
 
 /// Pieces already in memory, starting at piece number `first`.
 struct Loaded {
+    _memory: MemoryReservation,
     first: i64,
     text: StringViewArray,
 }
@@ -83,6 +85,7 @@ fn plan_read(lists: &ListArray, row: usize) -> Option<Range<i64>> {
 
 /// One batch of steps. `row` is the next step that has no job yet.
 struct Work {
+    memory: MemoryReservation,
     batch: RecordBatch,
     row: usize,
     loaded: Option<Arc<Loaded>>,
@@ -91,6 +94,7 @@ struct Work {
 
 /// Steps next to each other, with all the pieces that they need.
 struct Job {
+    _memory: MemoryReservation,
     steps: RecordBatch,
     bytes: usize,
     pieces: Option<Arc<Loaded>>,
@@ -109,9 +113,14 @@ impl Work {
                         break;
                     }
                     let range = plan_read(&lists, self.row).expect("this input has pieces");
+                    self.loaded = None;
+                    let text = (self.prepare)(pieces.read(range.clone())?);
+                    let mut memory = self.memory.new_empty();
+                    memory.try_grow(text.get_buffer_memory_size())?;
                     self.loaded = Some(Arc::new(Loaded {
+                        _memory: memory,
                         first: range.start,
-                        text: (self.prepare)(pieces.read(range)?),
+                        text,
                     }));
                 }
                 let loaded = self.loaded.as_ref().expect("just read");
@@ -124,7 +133,10 @@ impl Work {
             }
             self.row += 1;
         }
+        let mut memory = self.memory.new_empty();
+        memory.try_grow(bytes)?;
         Ok(Job {
+            _memory: memory,
             steps: self.batch.slice(start, self.row - start),
             bytes,
             pieces: self.loaded.clone(),
@@ -196,16 +208,22 @@ async fn blocking<T: Send + 'static>(
 struct RebuildExec {
     steps: Arc<dyn ExecutionPlan>,
     column: usize,
+    /// What the rebuilt column is called.
+    name: Arc<str>,
     pieces: Arc<PieceFile>,
     properties: Arc<PlanProperties>,
     metrics: ExecutionPlanMetricsSet,
 }
 
 impl RebuildExec {
-    fn try_new(steps: Arc<dyn ExecutionPlan>, pieces: Arc<PieceFile>) -> Result<Self> {
+    fn try_new(
+        steps: Arc<dyn ExecutionPlan>,
+        name: Arc<str>,
+        pieces: Arc<PieceFile>,
+    ) -> Result<Self> {
         let source = steps.schema();
         let column = source.index_of(PIECES)?;
-        let schema = whole(&source);
+        let schema = whole(&source, &name);
         // Rows keep their order, so carry over what we know about the other columns.
         let same = source
             .fields()
@@ -231,6 +249,7 @@ impl RebuildExec {
         Ok(Self {
             steps,
             column,
+            name,
             pieces,
             properties: Arc::new(properties),
             metrics,
@@ -240,7 +259,7 @@ impl RebuildExec {
 
 impl DisplayAs for RebuildExec {
     fn fmt_as(&self, _: DisplayFormatType, f: &mut fmt::Formatter) -> fmt::Result {
-        write!(f, "RebuildExec: {PIECES} -> {INPUT}")
+        write!(f, "RebuildExec: {PIECES} -> {}", self.name)
     }
 }
 
@@ -267,6 +286,7 @@ impl ExecutionPlan for RebuildExec {
     ) -> Result<Arc<dyn ExecutionPlan>> {
         Ok(Arc::new(Self::try_new(
             children.remove(0),
+            self.name.clone(),
             self.pieces.clone(),
         )?))
     }
@@ -319,12 +339,14 @@ impl RebuildExec {
         context: Arc<TaskContext>,
         prepare: fn(StringViewArray) -> StringViewArray,
     ) -> Result<impl Stream<Item = Result<Job>> + Send + use<>> {
+        let memory = MemoryConsumer::new("RebuildExec").register(context.memory_pool());
         let steps = self.steps.execute(partition, context)?;
         let (pieces, column) = (self.pieces.clone(), self.column);
         let time = MetricBuilder::new(&self.metrics).elapsed_compute(partition);
         let jobs = steps.map_ok(move |batch| {
             let (pieces, time) = (pieces.clone(), time.clone());
             let work = Work {
+                memory: memory.new_empty(),
                 batch,
                 row: 0,
                 loaded: None,
@@ -403,12 +425,18 @@ impl PhysicalOptimizerRule for RebuildLast {
                 return Ok(Transformed::no(plan));
             };
             // Every other column keeps its place, so the sort keys stay valid.
-            let keys = merge.expr().iter().flat_map(|key| collect_columns(&key.expr));
+            let keys = merge
+                .expr()
+                .iter()
+                .flat_map(|key| collect_columns(&key.expr));
             if keys.into_iter().any(|key| key.index() == rebuild.column) {
                 return Ok(Transformed::no(plan));
             }
-            let merged = plan.clone().with_new_children(vec![rebuild.steps.clone()])?;
-            let rebuild = RebuildExec::try_new(merged, rebuild.pieces.clone())?;
+            let merged = plan
+                .clone()
+                .with_new_children(vec![rebuild.steps.clone()])?;
+            let rebuild =
+                RebuildExec::try_new(merged, rebuild.name.clone(), rebuild.pieces.clone())?;
             Ok(Transformed::yes(Arc::new(rebuild) as Arc<dyn ExecutionPlan>))
         };
         plan.transform_up(swap).data()
@@ -416,12 +444,12 @@ impl PhysicalOptimizerRule for RebuildLast {
 }
 
 /// The same columns in the same places, with text instead of piece numbers.
-fn whole(steps: &Schema) -> SchemaRef {
+fn whole(steps: &Schema, name: &str) -> SchemaRef {
     let fields = steps
         .fields()
         .iter()
         .map(|field| match field.name() == PIECES {
-            true => Arc::new(Field::new(INPUT, DataType::Utf8, true)),
+            true => Arc::new(Field::new(name, DataType::Utf8, true)),
             false => field.clone(),
         });
     Arc::new(Schema::new(fields.collect::<Vec<_>>()))
@@ -430,25 +458,29 @@ fn whole(steps: &Schema) -> SchemaRef {
 #[derive(Debug)]
 pub struct Spans {
     steps: Arc<dyn TableProvider>,
+    name: Arc<str>,
     pieces: Arc<PieceFile>,
-    search: Arc<Search>,
+    search: Option<Arc<Search>>,
     schema: SchemaRef,
 }
 
 impl Spans {
-    pub fn new(steps: Arc<dyn TableProvider>, pieces: Arc<PieceFile>, search: Search) -> Self {
-        let schema = whole(&steps.schema());
+    /// `name` is the column that the pieces belong to.
+    pub fn new(
+        steps: Arc<dyn TableProvider>,
+        name: &str,
+        pieces: PieceFile,
+        search: Option<Search>,
+    ) -> Self {
+        let schema = whole(&steps.schema(), name);
         Self {
             steps,
-            pieces,
-            search: Arc::new(search),
+            name: name.into(),
+            pieces: Arc::new(pieces),
+            search: search.map(Arc::new),
             schema,
         }
     }
-}
-
-fn on_input(filter: &Expr) -> bool {
-    filter.column_refs().iter().any(|c| c.name == INPUT)
 }
 
 #[async_trait]
@@ -465,13 +497,16 @@ impl TableProvider for Spans {
         &self,
         filters: &[&Expr],
     ) -> Result<Vec<TableProviderFilterPushDown>> {
+        let on_input = |filter: &Expr| filter.column_refs().iter().any(|c| *c.name == *self.name);
         Ok(filters
             .iter()
-            .map(|filter| match Words::parse(filter) {
-                Some(_) => TableProviderFilterPushDown::Exact,
-                None if on_input(filter) => TableProviderFilterPushDown::Unsupported,
-                None => TableProviderFilterPushDown::Inexact,
-            })
+            .map(
+                |filter| match self.search.as_ref().and_then(|s| s.parse(filter)) {
+                    Some(_) => TableProviderFilterPushDown::Exact,
+                    None if on_input(filter) => TableProviderFilterPushDown::Unsupported,
+                    None => TableProviderFilterPushDown::Inexact,
+                },
+            )
             .collect())
     }
 
@@ -482,9 +517,10 @@ impl TableProvider for Spans {
         filters: &[Expr],
         limit: Option<usize>,
     ) -> Result<Arc<dyn ExecutionPlan>> {
+        let on_input = |filter: &Expr| filter.column_refs().iter().any(|c| *c.name == *self.name);
         let (mut words, mut others) = (Vec::new(), Vec::new());
         for filter in filters {
-            match Words::parse(filter) {
+            match self.search.as_ref().and_then(|s| s.parse(filter)) {
                 Some(found) => words.push(found),
                 None if on_input(filter) => return internal_err!("Cannot apply {filter} here"),
                 None => others.push(filter.clone()),
@@ -495,14 +531,19 @@ impl TableProvider for Spans {
         let mut steps = self.steps.scan(state, projection, &others, limit).await?;
         if !words.is_empty() {
             // Search first. Then read only the steps that match.
-            let search = self.search.clone();
+            let source = self.search.as_ref().expect("parsed by search");
+            let search = source.clone();
             let find = move || search.find(&Words::All(words));
-            steps = self.search.restrict(steps, &blocking(find).await?)?;
+            steps = source.restrict(steps, &blocking(find).await?)?;
         }
         // Most questions never touch the inputs. Leave those plans alone.
         if steps.schema().index_of(PIECES).is_err() {
             return Ok(steps);
         }
-        Ok(Arc::new(RebuildExec::try_new(steps, self.pieces.clone())?))
+        Ok(Arc::new(RebuildExec::try_new(
+            steps,
+            self.name.clone(),
+            self.pieces.clone(),
+        )?))
     }
 }

@@ -27,8 +27,8 @@ use std::sync::{Arc, Mutex};
 
 use super::{bits, parallel};
 use crate::functions;
+use crate::storage::Layout;
 use crate::storage::file::StoredFile;
-use crate::storage::{INPUT, LONG_TEXT};
 
 const FILE: &str = "words.parquet";
 /// The file records how many steps and pieces it covers.
@@ -82,8 +82,12 @@ impl Index {
                 .zip(ends)
                 .enumerate()
                 .filter(|(page, _)| {
-                    bounds.min_value(*page).is_some_and(|low| low <= word.as_bytes())
-                        && bounds.max_value(*page).is_some_and(|high| high >= word.as_bytes())
+                    bounds
+                        .min_value(*page)
+                        .is_some_and(|low| low <= word.as_bytes())
+                        && bounds
+                            .max_value(*page)
+                            .is_some_and(|high| high >= word.as_bytes())
                 })
                 .map(|(_, (start, end))| start..end)
                 .collect();
@@ -250,18 +254,20 @@ fn sections(
 
 /// Index a finished part. Memory use depends on the largest row group, not on the part:
 /// sort the words of each row group, keep them in a temporary file, then merge them.
-pub fn build(part: &Path) -> Result<()> {
+pub fn build(part: &Path, layout: &Layout) -> Result<()> {
     let steps = StoredFile::open(&part.join("steps.parquet"))?;
     let pieces = StoredFile::open(&part.join("pieces.parquet"))?;
     let schema = steps.metadata().file_metadata().schema_descr();
     let has = |name: &str| schema.columns().iter().any(|column| column.name() == name);
-    let fields: Vec<_> = LONG_TEXT
-        .into_iter()
-        .filter(|name| *name == INPUT || has(name))
+    let fields: Vec<_> = layout
+        .long_text
+        .iter()
+        .map(String::as_str)
+        .filter(|name| *name == layout.shared || has(name))
         .collect();
     let mut jobs = Vec::new();
     for (i, field) in fields.iter().enumerate() {
-        let (file, column) = match *field == INPUT {
+        let (file, column) = match *field == layout.shared {
             true => (&pieces, "text"),
             false => (&steps, *field),
         };
@@ -345,7 +351,11 @@ pub fn build(part: &Path) -> Result<()> {
         }
         if size > 8 << 20 || words.values_slice().len() > 1 << 20 || heap.is_empty() {
             let mut columns: Vec<ArrayRef> = vec![Arc::new(words.finish())];
-            columns.extend(lists.iter_mut().map(|list| Arc::new(list.finish()) as ArrayRef));
+            columns.extend(
+                lists
+                    .iter_mut()
+                    .map(|list| Arc::new(list.finish()) as ArrayRef),
+            );
             out.write(&RecordBatch::try_new(schema.clone(), columns)?)?;
             size = 0;
         }

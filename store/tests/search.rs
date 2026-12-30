@@ -35,9 +35,14 @@ async fn every_search_gives_the_same_steps() -> Result<()> {
     add_store(&ctx, &whole, "c_").await?;
 
     let any = |word: &str| {
-        ["input_messages", "output_messages", "tool_arguments", "tool_result"]
-            .map(|field| format!("has_token({field}, '{word}')"))
-            .join(" OR ")
+        [
+            "input_messages",
+            "output_messages",
+            "tool_arguments",
+            "tool_result",
+        ]
+        .map(|field| format!("has_token({field}, '{word}')"))
+        .join(" OR ")
     };
     let mut filters: Vec<String> = [
         "error", "Error", "erro", "terror", "caf", "role", "plain", "xxx", "49", "nxxx", "absent",
@@ -59,18 +64,29 @@ async fn every_search_gives_the_same_steps() -> Result<()> {
     );
     // One filter names a field that does not exist, to check that errors still arrive.
     let wrong = filters.pop().expect("the last filter");
-    assert!(tsv(&ctx, &format!("SELECT 1 FROM a_spans WHERE {wrong}")).await.is_err());
+    assert!(
+        tsv(&ctx, &format!("SELECT 1 FROM a_spans WHERE {wrong}"))
+            .await
+            .is_err()
+    );
 
     let mut found = 0;
     for filter in filters {
         for query in [
-            format!("SELECT span_id, start_time FROM t_spans WHERE {filter} ORDER BY start_time DESC, span_id LIMIT 20"),
-            format!("SELECT count(*), count(input_messages), max(start_time) FROM t_spans WHERE {filter}"),
+            format!(
+                "SELECT span_id, start_time FROM t_spans WHERE {filter} ORDER BY start_time DESC, span_id LIMIT 20"
+            ),
+            format!(
+                "SELECT count(*), count(input_messages), max(start_time) FROM t_spans WHERE {filter}"
+            ),
             format!("SELECT span_id FROM t_spans WHERE {filter} ORDER BY span_id"),
             format!("SELECT count(*) FROM (SELECT 1 FROM t_spans WHERE {filter} LIMIT 7)"),
-            format!("SELECT * FROM t_spans WHERE ({filter}) AND trace_id < '0100' ORDER BY trace_id, start_time LIMIT 30"),
+            format!(
+                "SELECT * FROM t_spans WHERE ({filter}) AND trace_id < '0100' ORDER BY trace_id, start_time LIMIT 30"
+            ),
         ] {
-            let [a, b, c] = ["a_", "b_", "c_"].map(|t| query.replace("t_", t));
+            let [a, b, c] =
+                ["a_", "b_", "c_"].map(|t| query.replace("t_spans", &format!("{t}spans")));
             let expected = tsv(&ctx, &c).await?;
             assert_eq!(tsv(&ctx, &a).await?, expected, "{a}");
             assert_eq!(tsv(&ctx, &b).await?, expected, "{b}");
@@ -82,7 +98,10 @@ async fn every_search_gives_the_same_steps() -> Result<()> {
     // The filter became a list of steps, so the plan joins no input.
     let plan = format!("EXPLAIN SELECT span_id FROM a_spans WHERE {}", any("error"));
     let plan = tsv(&ctx, &plan).await?;
-    assert!(!plan.contains("RebuildExec") && !plan.contains("FilterExec"), "{plan}");
+    assert!(
+        !plan.contains("RebuildExec") && !plan.contains("FilterExec"),
+        "{plan}"
+    );
     // Words with other characters are refused, as before.
     let bad = "SELECT 1 FROM a_spans WHERE has_token(input_messages, 'a b')";
     assert!(tsv(&ctx, bad).await.is_err());
@@ -98,11 +117,18 @@ async fn an_index_can_come_later_but_not_from_another_store() -> Result<()> {
     let index = |store: &std::path::Path| store.join("words.parquet");
     let before = fs::read(index(&first))?;
     fs::remove_file(index(&first))?;
-    search::index::build(&first)?;
+    search::index::build(&first, &Default::default())?;
     assert_eq!(fs::read(index(&first))?, before);
-    assert_eq!(fs::read_dir(&first)?.count(), 5, "no temporary files are left");
+    assert_eq!(
+        fs::read_dir(&first)?.count(),
+        5,
+        "no temporary files are left"
+    );
     fs::copy(index(&second), index(&first))?;
     let error = add_store(&session(), &first, "").await.unwrap_err();
-    assert!(error.to_string().contains("belongs to other data"), "{error}");
+    assert!(
+        error.to_string().contains("belongs to other data"),
+        "{error}"
+    );
     Ok(())
 }

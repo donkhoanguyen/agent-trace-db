@@ -165,8 +165,13 @@ mod tests {
     fn the_index_and_the_search_agree_on_words() {
         let text = "error, x_error1 é1error \"Error\" 東 a-b\ta\u{7f}c erroré 7";
         let found: Vec<_> = words(text).collect();
-        assert_eq!(found, ["error", "x", "error1", "Error", "a", "b", "a", "c", "7"]);
-        for word in ["error", "x", "error1", "Error", "1error", "a", "ab", "c", "7", "77"] {
+        assert_eq!(
+            found,
+            ["error", "x", "error1", "Error", "a", "b", "a", "c", "7"]
+        );
+        for word in [
+            "error", "x", "error1", "Error", "1error", "a", "ab", "c", "7", "77",
+        ] {
             let find = Finder::new(word);
             let has = has_token(text.as_bytes(), &find, word.len());
             assert_eq!(has, found.contains(&word), "{word}");
