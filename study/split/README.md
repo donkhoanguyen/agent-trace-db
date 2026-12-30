@@ -1,6 +1,6 @@
 # Can one full table and one small table do both jobs?
 
-**TL;DR:** The code is ready and passes tests on made-up steps. We have not run it on the full data yet, so there are no results here.
+See the [full results](../../results/split/README.md). The small table added 16.3 MB and answered the five-minute summary in about 4 ms.
 
 Stage 1 found that run order is better for reading one run, and time order is better for a five-minute summary. Two full Exgentic tables give both, but they store the text twice and use 3.88 GB. This test stores the text once.
 
@@ -32,6 +32,9 @@ python3 -B study/split/split.py disk > .local/split-results/disk.tsv
 python3 -B study/split/split.py bench > .local/split-results/measurements.tsv
 .local/bin/clickhouse local --input-format TSVWithNames --queries-file study/summary.sql \
     < .local/split-results/measurements.tsv > .local/split-results/summary.tsv
+python3 -B study/split/intervals.py > .local/split-results/intervals.tsv
+.local/bin/clickhouse local --input-format TSVWithNames --queries-file study/summary.sql \
+    < .local/split-results/intervals.tsv > .local/split-results/interval-summary.tsv
 ```
 
 `build` replaces `split_time` only. It then compares the small table with both original tables. It checks [every copied field](rows.sql) and the answer for [every five-minute window](windows.sql). It stops if anything differs.
@@ -67,7 +70,7 @@ Two ClickHouse tables can use the same file through a hard link, which is a seco
 
 - `spans_trace` includes a word index of about 249 MB. `spans_time` has none. Part of the size difference comes from that index.
 - The small table repeats the short fields. Only the text is stored once.
-- We time one five-minute window, as in Stage 1. We compare the answers for all windows but do not time them.
+- We time the Stage 1 window and 15 more intervals with different step counts. We check the answers for all nonempty intervals.
 - We fill the small table once. We do not measure the cost of keeping both tables up to date as steps arrive.
 
 ## Test the code
