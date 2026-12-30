@@ -20,5 +20,6 @@ for name in study swe-1 swe-2 swe-3; do
     .local/bin/clickhouse local --input-format TSVWithNames --queries-file study/summary.sql \
         < "$out/$name.tsv" > "$out/$name-summary.tsv"
 done
+scripts/count-groups > "$out/groups.tsv"
 echo "Checking every run"
 python3 -B study/full.py all > "$out/all.tsv"
