@@ -21,7 +21,7 @@ def cohort(query, source, key, size):
     return [r for batch in zip_longest(*groups) for r in batch if r]
 
 
-def lookups(query, size):
+def lookups(query, size, logs=LOGS):
     ids = cohort(query, 'spans_time', 'trace_id', size)
     case = 'full'
     sql = (QUERIES / f'{case}.sql').read_text()
@@ -30,17 +30,17 @@ def lookups(query, size):
             label: (sql, dict(table=table, trace=key), LOOKUP)
             for label, table in EXG.items()
         }
-    ids = cohort(query, 'study_session', 'session_id', size)
+    ids = cohort(query, logs['session'], 'session_id', size)
     sql = """SELECT * FROM tracedb.{table:Identifier}
              WHERE session_id={session:String} ORDER BY entry_index"""
     for i, (key, n, bucket) in enumerate(ids):
         yield 'entries', bucket, i, int(n), {
             label: (sql, dict(table=table, session=key), [])
-            for label, table in LOGS.items()
+            for label, table in logs.items()
         }
 
 
-def analytics(repeats):
+def analytics(repeats, logs=LOGS):
     daily = {'raw': ((HERE / 'daily.sql').read_text(), {}, []),
              'mv': ((HERE / 'daily_mv.sql').read_text(), {}, [])}
     window = """SELECT operation, count(), countIf(status_code=2), sum(input_tokens)
@@ -53,7 +53,7 @@ def analytics(repeats):
     cases = {
         'daily': daily,
         'window': {label: (window, dict(table=EXG[label]), []) for label in ['time','trace']},
-        'model_filter': {label: (model, dict(table=table), []) for label, table in LOGS.items()},
+        'model_filter': {label: (model, dict(table=table), []) for label, table in logs.items()},
     }
     for case, variants in cases.items():
         for i in range(repeats):

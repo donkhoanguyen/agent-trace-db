@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Count the groups holding each run. Do not save run IDs or message text.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+printf 'table\truns\trows\tin_one_group\tmedian_groups\tp95_groups\tmax_groups\n'
+for pair in spans_time:trace_id spans_trace:trace_id full_session:session_id full_model:session_id full_swe_run:run_id full_swe_model:run_id; do
+    table=${pair%:*}
+    key=${pair#*:}
+    totals=$(scripts/ch -q "SELECT uniqExact($key),count() FROM tracedb.$table")
+    result=$(scripts/ch --param_key="$key" --param_table="$table" --param_source="$table" < study/groups.sql)
+    [[ "$result" == "$totals"$'\t'* ]] || { echo "Missing rows in $table" >&2; exit 1; }
+    printf '%s\t%s\n' "$table" "$result"
+done
