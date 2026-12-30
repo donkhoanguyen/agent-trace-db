@@ -39,7 +39,7 @@ Row order mattered more than format for opening a run. Even the slower run-sorte
 ## How we checked
 
 - Two checksums over all 23 stored fields matched for both copies. The Iceberg files stayed unchanged throughout the test.
-- We compared every answer byte for byte using a SHA-256 digest. All matched. We saved timings without message text.
+- We compared the SHA-256 digests of the ordered answers. All matched. We saved timings without message text.
 - We opened 15 runs, from 10 to 1,214 steps. We repeated each summary five times with the same filters. We ran one word search per layout, plus one with the index on.
 - For each case we warmed the files once, then timed three attempts. We rotated the order and disabled ClickHouse's query and condition caches. We took the median per case, then the median across cases. That gave 555 timed queries. A large run can take much longer. The slowest of the 15 full-run medians was 309 ms on run-sorted MergeTree and 400.6 ms on run-sorted Iceberg.
 
