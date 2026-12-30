@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Run after the three imports and scripts/prepare-study. Keep the server idle.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+out=${1:-.local/full-results}
+mkdir -p "$out"
+scripts/ch -q "SELECT throwIf(sum(rows)!=2*75631136 OR count()!=2,
+    'Finish loading AgentLogs before testing') FROM system.parts
+    WHERE active AND database='tracedb' AND table IN ('full_session','full_model')"
+scripts/ch < sql/storage.sql > "$out/storage.tsv"
+target/debug/tracedb benchmark --runs 30 --scan > "$out/exgentic-summary.tsv" 2> "$out/run.log" || {
+    cat "$out/run.log" >&2; exit 1;
+}
+run=$(awk '/^Run / {print $2}' "$out/run.log")
+scripts/ch --param_run="$run" < sql/measurements.sql > "$out/exgentic.tsv"
+echo "Checked 30 repeats of the original ClickHouse tests"
+for name in study swe-1 swe-2 swe-3 all; do
+    echo "Running $name"
+    python3 -B study/full.py "${name%-*}" > "$out/$name.tsv"
+    .local/bin/clickhouse local --input-format TSVWithNames --queries-file study/summary.sql \
+        < "$out/$name.tsv" > "$out/$name-summary.tsv"
+done
