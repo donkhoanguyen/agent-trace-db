@@ -67,7 +67,7 @@ impl Snapshot {
         let scan = self.table.scan().snapshot_id(self.id).build()?;
         let tasks: Vec<FileScanTask> = scan.plan_files().await?.try_collect().await?;
         let mut tasks: HashMap<String, FileScanTask> =
-            tasks.into_iter().map(|task| (task.data_file_path.clone(), task)).collect();
+            tasks.into_iter().map(|task| (task.data_file_path().to_owned(), task)).collect();
         ensure!(tasks.len() == files.len(), "The scan and the snapshot list different files");
         let tasks = files
             .iter()

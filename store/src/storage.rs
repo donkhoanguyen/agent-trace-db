@@ -4,7 +4,7 @@ pub mod split;
 
 use anyhow::{Context, Result, ensure};
 use datafusion::arrow::array::{
-    Array, ArrayRef, AsArray, Int64Builder, ListBuilder, StringArray, StringBuilder,
+    Array, ArrayBuilder, ArrayRef, AsArray, Int64Builder, ListBuilder, StringArray, StringBuilder,
     TimestampMicrosecondArray,
 };
 use datafusion::arrow::compute::{SortColumn, cast, concat_batches, lexsort_to_indices, take};
