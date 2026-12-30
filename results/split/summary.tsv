@@ -1,0 +1,16 @@
+workload	bucket	layout	items	min_rows	max_rows	median_ms	min_ms	max_ms	median_rows_read	median_read_mb
+full	all	time	15	10	1214	38.3	17.2	785.4	626278	37.29
+full	all	trace	15	10	1214	10.7	8.2	209.7	560	8.69
+full	q1	time	3	10	19	22	17.2	27.9	626278	9.81
+full	q1	trace	3	10	19	9.4	8.4	10.3	494	3.23
+full	q2	time	3	27	36	21	19.7	51.5	626278	15.48
+full	q2	trace	3	27	36	9.7	8.2	10.4	402	3.95
+full	q3	time	3	41	52	38.3	20.6	48.5	626278	37.29
+full	q3	trace	3	41	52	10.7	9	10.9	342	10.52
+full	q4	time	3	77	154	83.2	30	165.7	626278	187.91
+full	q4	trace	3	77	154	15.4	10.8	20.7	896	10.41
+full	tail	time	3	805	1214	734.7	266.5	785.4	626278	2723.35
+full	tail	trace	3	805	1214	116.7	27.5	209.7	1400	94.1
+window	all	split	5	2	2	4.2	3.9	4.2	16384	0.31
+window	all	time	5	2	2	4.1	4	4.2	1462	0.03
+window	all	trace	5	2	2	12.8	12.7	13.5	592152	4.82

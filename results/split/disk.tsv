@@ -1,0 +1,7 @@
+design	tables	parts	reported_bytes	unique_file_bytes	shared_file_bytes
+time	spans_time	1	2582603074	2582609702	0
+trace	spans_trace	1	1297213525	1297220348	0
+both_full	spans_time+spans_trace	2	3879816599	3879830050	0
+split	spans_trace+split_time	2	1313519038	1313528080	0
+split_small_table_only	split_time	1	16305513	16307732	0
+time_plus_projection	spans_time+study_projection	2	5166260049	2583705208	2582568904
