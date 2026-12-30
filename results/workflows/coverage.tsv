@@ -1,0 +1,14 @@
+measure	value
+spans	626278
+traces	10581
+sessions	10573
+sessions_with_tool_calls	10266
+sessions_with_known_outcome	10573
+sessions_with_success	5869
+tool_calls	254992
+failed_calls	7270
+calls_without_name_or_arguments	4579
+calls_without_result	26069
+calls_of_unknown_kind	52989
+overlapping_calls	6804
+repeated_calls	27160

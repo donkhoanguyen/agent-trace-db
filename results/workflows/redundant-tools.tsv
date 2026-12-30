@@ -1,0 +1,6 @@
+benchmark	tool	calls	sessions	tool_seconds	result_bytes
+appworld	venmo__show_transactions	375	27	0.4	32517
+appworld	simple_note__search_notes	261	46	0.3	13129
+appworld	supervisor__show_account_passwords	37	26	0	17427
+browsecompplus	search	679	140	0.7	7429143
+swebench	shell:read	169	74	0.2	392723
