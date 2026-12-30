@@ -1,8 +1,8 @@
 # Compare TraceDB with ClickHouse
 
-This test asks ClickHouse and our Rust program (`tracestore`) the same six questions. It uses all 626,278 steps of the public Exgentic data. It stops if two designs give different answers.
+This test asks ClickHouse and our Rust program (`tracestore`) the same seven questions. It uses all 626,278 steps of the public Exgentic data. It stops if two designs give different answers.
 
-**Status:** the test program is ready. We have not run the full test yet.
+**[Read the results](../../results/stage2/README.md).**
 
 ## Designs
 
@@ -34,12 +34,15 @@ Compare one pair at a time:
 | `stats` | How many calls, errors and tokens did each model have? | 5 rounds |
 | `sessions` | Which 20 sessions cost the most? | 5 rounds |
 | `token` | Which are the newest 20 steps that contain `error`? | 1 round |
+| `rare` | Which steps contain `walrus`? | 1 round |
 
-Only ClickHouse's own table has a word index. `clickhouse_split_no_index` asks `token` without it. We did not write a `token` query for `clickhouse_store`, because the messages are in a second file.
+`error` is common, so a program can stop when newer matches fill the list of 20. Only 12 steps contain `walrus`, so every program without a word index must search all the text.
+
+Only ClickHouse's own table has a word index. `clickhouse_split_no_index` searches without it. We did not write a search for `clickhouse_store`, because the messages are in a second file.
 
 ## Test the test program
 
-You need Python 3.11 or later and the ClickHouse program. This starts a temporary server with 4,000 made-up steps. It does not use the real server.
+You need Python 3.11 or later and the ClickHouse program. This starts a temporary server with 4,050 made-up steps. It does not use the real server.
 
 ```sh
 scripts/setup-clickhouse
@@ -64,7 +67,7 @@ Stop other work on the machine. Then run:
 flock .local/stage2-build.lock python3 -B study/stage2/bench.py --out .local/stage2-results
 ```
 
-Use `--data`, `--tracestore` and `--port` if the data, the program or the server is somewhere else. Use `--questions` and `--designs` for a short trial.
+Use `--data`, `--tracestore` and `--port` if the data, the program or the server is somewhere else. Use `--questions` and `--designs` for a short trial. To measure the memory of one `tracestore` design, name only that design.
 
 The folder gets four files. `environment.json` is written last, so a folder without it is an unfinished test.
 
