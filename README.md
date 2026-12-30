@@ -2,7 +2,9 @@
 
 # TraceDB
 
-**TL;DR — Stage 1.5 is in progress.** On all 626,278 Exgentic steps, [Iceberg used 404 MB and ClickHouse's own table used about 1.05 GB before its word index](results/iceberg/README.md). Both grouped steps by run. ClickHouse opened a full run in 16.2 ms from Iceberg and 10.3 ms from its own table (medians over 15 runs on local disk).
+**TL;DR — Stage 1.5 results.** [27,160 of 254,992 tool calls repeated a request](results/workflows/README.md). Only 3,574 returned the same result from a read or check with no apparent change in between. We still need to test whether skipping any of them helps.
+
+On all 626,278 Exgentic steps, [Iceberg used 404 MB and ClickHouse's own table used about 1.05 GB before its word index](results/iceberg/README.md). Both grouped steps by run. ClickHouse opened a full run in 16.2 ms from Iceberg and 10.3 ms from its own table (medians over 15 runs on local disk).
 
 [Keeping a small second table for summaries](results/split/README.md) cut total storage from 3.88 GB to 1.31 GB. Separately, [storing repeated messages once per run](results/context/README.md) cut compressed inputs from 852 MB to 155 MB. We still need to time reads from that design and test updates. DataFusion and SmithDB remain untested.
 

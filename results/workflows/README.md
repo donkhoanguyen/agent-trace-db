@@ -1,0 +1,36 @@
+# Which repeated actions should we investigate?
+
+Start with repeated searches. In BrowseCompPlus, **679 searches in 140 sessions** sent the same arguments and got the same answer again. We saw no intervening change or unclear tool action. Check whether the agent could still see the first answer before trying to skip the second search.
+
+## How often did agents repeat a request?
+
+We checked [254,992 tool calls](coverage.tsv) across all 10,573 Exgentic sessions. A repeat means the same tool received the same recorded arguments earlier in that trace. Three identical calls count as two repeats. We compared hashes, which are short values computed from the recorded text.
+
+**27,160 calls (10.65%) repeated a request.** Only 3,574 (1.40% of all calls) met our rule for a possible saving.
+
+| What we observed | Calls |
+|---|---:|
+| A retry, another change, a read after a change or a different result | 16,065 |
+| Too little evidence to judge | 7,179 |
+| Same result from a read or check with no apparent change in between | 3,574 |
+| Same check after a possible change | 342 |
+
+The last group includes rerunning tests after an edit. Skipping those calls could hide a bug. Even the 3,574 calls deserve a closer look. A tool may have changed state outside the log. We could not classify 52,989 tool calls, and 26,069 had no recorded result. These groups can overlap.
+
+[Counts by reason](repeats.tsv) · [Tool classifications](tools.tsv) · [Most common candidates](redundant-tools.tsv)
+
+## What routine might be worth copying?
+
+In SWE-bench, **1,273 of 1,960 sessions with tool calls** included a read, a possible change and another read in that order. The pattern appeared across seven models. We grouped consecutive shell commands of the same kind. We did not check whether they touched the same file.
+
+Sessions with this pattern succeeded 5.2 percentage points more often in our comparison. We compared 1,156 sessions with the pattern and 659 without it. We grouped sessions by benchmark, agent program, model and similar numbers of calls. Groups needed examples on both sides. We gave more weight to groups with many examples on both sides.
+
+The [outcomes table](outcomes.tsv) also shows why a common routine needs a test. In BrowseCompPlus, sessions with a possibly unnecessary repeat succeeded 16.4 percentage points less often in comparable groups. Hard tasks could explain both the repeats and the failures. We lack task IDs to compare attempts at the same task. We checked many patterns, so some differences may occur by chance.
+
+## What to test next
+
+1. Inspect 30 repeated searches. Check whether the earlier answer was still available and whether the search source could have changed.
+2. For coding tasks, check how often the second read inspected the edit. If common, try showing the changed lines as part of the edit result.
+3. Run the same new tasks with and without each change. Compare success, cost and time. Keep required checks in both groups.
+
+[Run the study and inspect the rules](../../study/workflows/README.md)
