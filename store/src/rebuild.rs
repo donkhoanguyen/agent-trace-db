@@ -109,7 +109,7 @@ impl Work {
         while self.row < lists.len() && bytes < JOB_BYTES {
             if let Some(want) = needs(&lists, self.row) {
                 if !self.loaded.as_ref().is_some_and(|l| l.covers(&want)) {
-                    if bytes > 0 {
+                    if self.row > start {
                         break;
                     }
                     let range = plan_read(&lists, self.row).expect("this input has pieces");

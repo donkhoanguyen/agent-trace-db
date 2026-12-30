@@ -63,6 +63,7 @@ async fn a_store_behind_an_object_store_gives_the_same_answers() -> Result<()> {
         "SELECT * FROM spans ORDER BY trace_id, start_time, span_id",
         "SELECT * FROM summary ORDER BY start_time, trace_id, span_id",
         "SELECT count(*), sum(length(text)) FROM pieces",
+        "SELECT span_id FROM spans WHERE has_token(input_messages, 'error') ORDER BY span_id",
     ] {
         let expected = text(&near, sql).await?;
         assert!(!expected.is_empty());
@@ -115,6 +116,14 @@ async fn a_data_set_without_times_keeps_every_field() -> Result<()> {
     tables::add_store(&ctx, &out, "").await?;
     assert_eq!(manifest.layout, attempt_layout());
     assert_eq!((manifest.pieces, manifest.piece_uses), (2, 3));
+    assert_eq!(
+        text(
+            &ctx,
+            "SELECT count(*) FROM spans WHERE has_token(message, 'same')"
+        )
+        .await?,
+        "3\n"
+    );
     let source = futures::stream::iter([Ok(attempts())]);
     assert_eq!(
         tables::verify_rows(&ctx, &manifest.layout, source).await?,
