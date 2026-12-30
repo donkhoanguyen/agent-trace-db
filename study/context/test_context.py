@@ -161,6 +161,17 @@ class Storage(unittest.TestCase):
             self.assertIn(b"Every hash matched", result.stderr)
             self.assertFalse(list(folder.glob("context-*")))
 
+    def test_skip_raw_copy(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            hashes = prototype.write_files(random_source(7), folder, include_raw=False)
+            self.assertFalse((folder / "raw.bin").exists())
+            results = list(prototype.sizes(prototype.load(CLICKHOUSE, folder)))
+            self.assertEqual(len(results), 4)
+            for name, codec, *_ in results:
+                self.assertIn(name, ("shared", "per_run"))
+                prototype.rebuild(CLICKHOUSE, folder, name, codec, hashes)
+
     def test_detects_changed_text_and_missing_rows(self):
         source = random_source(3)
         with tempfile.TemporaryDirectory() as folder:

@@ -4,6 +4,7 @@ Reads inputs.sql output on stdin. Uses a temporary clickhouse local folder, neve
 """
 import argparse
 import csv
+from contextlib import nullcontext
 from hashlib import blake2b, sha256
 from pathlib import Path
 import shutil
@@ -56,15 +57,16 @@ class Store:
         self.lists.close()
 
 
-def write_files(source, folder):
+def write_files(source, folder, include_raw=True):
     """Return a SHA-256 hash for each original input, with None for a missing input."""
     hashes, current = [], None
     per_run, shared = stores = Store(folder, "per_run"), Store(folder, "shared")
-    with open(folder / "raw.bin", "wb") as raw:
+    with (open(folder / "raw.bin", "wb") if include_raw else nullcontext()) as raw:
         for row, (run, _, _, body) in enumerate(source):
             if run != current:
                 per_run.ids, current = {}, run
-            raw.write(b"\1" if body is None else b"\0" + number(len(body)) + body)
+            if include_raw:
+                raw.write(b"\1" if body is None else b"\0" + number(len(body)) + body)
             hashes.append(None if body is None else sha256(body).digest())
             pieces = None if body is None else split(body)[0]
             for store in stores:
@@ -82,7 +84,9 @@ def load(clickhouse, folder):
     def source(name, columns):
         return f"FROM file('{folder / name}.bin', RowBinary, '{columns}') {INSERT}"
 
-    sql = ["CREATE DATABASE context ENGINE=Atomic",
+    sql = ["CREATE DATABASE context ENGINE=Atomic"]
+    if (folder / "raw.bin").exists():
+        sql += [
            f"""CREATE TABLE context.raw (lz4 Nullable(String) CODEC(LZ4),
                zstd Nullable(String) CODEC(ZSTD(3))) {TABLE.format('tuple()')}""",
            "SYSTEM STOP MERGES context.raw",
@@ -110,8 +114,9 @@ def load(clickhouse, folder):
 def sizes(columns):
     """Yield layout, codec, text before compression, compressed text, compressed list data and total."""
     for codec in ["lz4", "zstd"]:
-        before, text = columns["raw", codec]
-        yield "raw", codec, before, text, 0, text
+        if ("raw", codec) in columns:
+            before, text = columns["raw", codec]
+            yield "raw", codec, before, text, 0, text
         for name in ["per_run", "shared"]:
             before, text = columns[f"{name}_pieces", codec]
             extra = sum(columns[key][1] for key in [
@@ -157,15 +162,20 @@ def main():
     parser.add_argument("--expect", nargs=3, type=int, required=True, metavar=("ROWS", "INPUTS", "BYTES"))
     parser.add_argument("--clickhouse", type=Path, default=ROOT / ".local/bin/clickhouse")
     parser.add_argument("--work", type=Path, help="folder for temporary files")
+    parser.add_argument("--full", action="store_true",
+                        help="Use all Exgentic inputs and omit the raw copy already tested in Stage 1")
     args = parser.parse_args()
     clickhouse = args.clickhouse.resolve(strict=True)
-    if args.expect[2] > LIMIT:
+    if args.full and args.expect != [626278, 335077, 20898018014]:
+        raise SystemExit("--full requires the full Exgentic input totals")
+    if not args.full and args.expect[2] > LIMIT:
         raise SystemExit(f"This prototype stops at {LIMIT} input bytes. Choose a smaller sample.")
     with tempfile.TemporaryDirectory(prefix="context-", dir=args.work) as folder:
         folder = Path(folder).resolve()
-        if shutil.disk_usage(folder).free < 4 * args.expect[2]:
-            raise SystemExit("Leave free space equal to four times the input bytes.")
-        hashes = write_files(rows(sys.stdin.buffer, args.expect), folder)
+        minimum = args.expect[2] if args.full else 4 * args.expect[2]
+        if shutil.disk_usage(folder).free < minimum:
+            raise SystemExit("Not enough free space for the temporary files.")
+        hashes = write_files(rows(sys.stdin.buffer, args.expect), folder, include_raw=not args.full)
         results = list(sizes(load(clickhouse, folder)))
         for name in ["per_run", "shared"]:
             for codec in ["lz4", "zstd"]:
