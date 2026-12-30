@@ -6,6 +6,8 @@
 
 Next we'll test whether ClickHouse can read runs and summarize five-minute periods quickly while storing the text only once. DataFusion and SmithDB remain untested.
 
+[Read the Stage 1 write-up](docs/stage-1.md) to see which questions we asked, why the results differed and how to tell repeated text from repeated work.
+
 ## What can you do with TraceDB?
 
 Use this Rust command-line tool to find an error in an AI agent's output. Then open the run to see which tools the agent called and what happened before the error. You can also check token use and cost.
