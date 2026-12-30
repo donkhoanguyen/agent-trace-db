@@ -1,0 +1,22 @@
+[package]
+name = "tracestore"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Store repeated conversation messages once per run and query them with DataFusion"
+
+[dependencies]
+anyhow = "1"
+async-trait = "0.1"
+clap = { version = "4", features = ["derive"] }
+datafusion = { version = "54.2", default-features = false, features = ["parquet", "sql", "datetime_expressions", "nested_expressions", "string_expressions", "unicode_expressions"] }
+futures = "0.3"
+iceberg = "0.11"
+iceberg-datafusion = "0.11"
+memchr = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+
+[dev-dependencies]
+tempfile = "3"
