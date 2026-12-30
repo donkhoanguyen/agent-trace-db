@@ -6,7 +6,8 @@ use futures::StreamExt;
 use std::io::{BufWriter, Write};
 use std::path::PathBuf;
 
-use tracestore::{search, serve::serve, snapshot::Snapshot, storage, tables, tsv};
+use tracestore::write::{self, Source};
+use tracestore::{serve::serve, snapshot::Snapshot, storage, tables, tsv};
 
 /// Store repeated conversation messages once per run and query them with DataFusion.
 #[derive(Parser)]
@@ -30,12 +31,24 @@ enum Action {
         #[arg(long)]
         whole_inputs: bool,
     },
-    /// Add the word index to a store that has none. `build` already makes one.
-    Index,
-    /// Rebuild every step and compare every field with the snapshot.
-    Verify {
+    /// Add new steps as one more part. They can come in any order.
+    Append {
+        /// Parquet files, or one Iceberg metadata.json file. The fields must match the store.
+        #[arg(long, required = true, num_args = 1..)]
+        from: Vec<PathBuf>,
+    },
+    /// Merge parts into one. Queries and appends can continue.
+    Compact {
+        /// Merge only the parts that are smaller than this many megabytes.
         #[arg(long)]
-        from: PathBuf,
+        below: Option<u64>,
+    },
+    /// Check that all parts agree with their totals and hold no step twice.
+    Verify {
+        /// Also compare every field with the source. Name one Iceberg metadata.json file,
+        /// or all Parquet files that the store came from.
+        #[arg(long, num_args = 1..)]
+        from: Vec<PathBuf>,
     },
     /// Print one run in time order.
     Trace {
@@ -125,32 +138,61 @@ async fn main() -> Result<()> {
         return Ok(());
     }
 
-    if let Action::Index = &cli.command {
-        ensure!(
-            storage::Manifest::read(&cli.store)?.shared_messages,
-            "A store with whole inputs cannot have a word index"
-        );
-        return Ok(search::index::build(&cli.store)?);
+    match &cli.command {
+        Action::Append { from } => {
+            let done = write::append(&cli.store, &Source::open(from).await?).await?;
+            println!("{}", serde_json::to_string(&done)?);
+            return Ok(());
+        }
+        Action::Compact { below } => {
+            let below = below.map(|megabytes| megabytes * 1_000_000);
+            let done = write::compact(&cli.store, below).await?;
+            println!("{}", serde_json::to_string(&done)?);
+            return Ok(());
+        }
+        _ => {}
+    }
+
+    if let Action::Serve { iceberg, control } = &cli.command {
+        let ctx = tables::session();
+        if let Some(path) = iceberg {
+            tables::add_iceberg(&ctx, path).await?;
+        }
+        if let Some(path) = control {
+            tables::add_store(&ctx, path, "control_").await?;
+        }
+        let mut store = tables::Live::open(ctx, &cli.store).await?;
+        let input = std::io::stdin().lock();
+        return serve(&mut store, input, std::io::stdout().lock()).await;
     }
 
     let ctx = tables::session();
-    let manifest = tables::add_store(&ctx, &cli.store, "").await?;
+    let list = tables::add_store(&ctx, &cli.store, "").await?;
     let sql = |text: &str| text.replace("{table}", "spans");
     match cli.command {
-        Action::Build { .. } | Action::Index => unreachable!("handled above"),
+        Action::Build { .. }
+        | Action::Append { .. }
+        | Action::Compact { .. }
+        | Action::Serve { .. } => unreachable!("handled above"),
         Action::Verify { from } => {
-            let snapshot = Snapshot::open(&from).await?;
+            let rows = tables::check(&ctx, &list).await?;
+            println!("All {rows} steps agree with the totals and the summary.");
+            if from.is_empty() {
+                return Ok(());
+            }
+            // One snapshot is in run order already. Read other sources into memory first.
+            let compared = match from.as_slice() {
+                [path] if path.extension().is_some_and(|end| end == "json") => {
+                    let snapshot = Snapshot::open(path).await?;
+                    tables::verify(&ctx, snapshot.rows().await?).await?
+                }
+                paths => write::verify(&ctx, &cli.store, &list, paths).await?,
+            };
             ensure!(
-                snapshot.id == manifest.snapshot,
-                "The store came from another snapshot"
+                compared == rows,
+                "Compared {compared} steps, expected {rows}"
             );
-            let rows = tables::verify(&ctx, &snapshot).await?;
-            ensure!(
-                rows as u64 == manifest.rows,
-                "Expected {} rows",
-                manifest.rows
-            );
-            println!("All fields match in {rows} steps. The summary matches too.");
+            println!("All fields match the source in {rows} steps.");
             Ok(())
         }
         Action::Trace { id, full } => {
@@ -191,15 +233,6 @@ async fn main() -> Result<()> {
                 tables::add_iceberg(&ctx, &path).await?;
             }
             show(&ctx, &query, &[]).await
-        }
-        Action::Serve { iceberg, control } => {
-            if let Some(path) = iceberg {
-                tables::add_iceberg(&ctx, &path).await?;
-            }
-            if let Some(path) = control {
-                tables::add_store(&ctx, &path, "control_").await?;
-            }
-            serve(&ctx, std::io::stdin().lock(), std::io::stdout().lock()).await
         }
     }
 }

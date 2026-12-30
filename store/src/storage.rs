@@ -1,15 +1,17 @@
 //! Write a store from steps that arrive one run at a time.
-pub mod file;
+pub mod batch;
+pub mod parts;
 pub mod pieces;
+pub mod publish;
 pub mod split;
 
 use anyhow::{Context, Result, ensure};
 use datafusion::arrow::array::{
-    Array, ArrayBuilder, ArrayRef, AsArray, Int64Builder, ListBuilder, StringArray, StringBuilder,
-    TimestampMicrosecondArray,
+    Array, ArrayBuilder, ArrayRef, AsArray, Int64Builder, ListArray, ListBuilder, StringArray,
+    StringBuilder, StringViewArray, TimestampMicrosecondArray,
 };
 use datafusion::arrow::compute::{SortColumn, cast, concat_batches, lexsort_to_indices, take};
-use datafusion::arrow::datatypes::{DataType, Field, Schema, SchemaRef, TimeUnit};
+use datafusion::arrow::datatypes::{DataType, Field, Int64Type, Schema, SchemaRef, TimeUnit};
 use datafusion::arrow::record_batch::RecordBatch;
 use datafusion::parquet::arrow::ArrowWriter;
 use datafusion::parquet::basic::{Compression, Encoding, ZstdLevel};
@@ -24,7 +26,7 @@ use std::fs::{self, File};
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::search;
+use publish::sync_folder;
 use split::split;
 
 pub const INPUT: &str = "input_messages";
@@ -40,7 +42,7 @@ pub const SUMMARY: [&str; 8] = [
     "input_tokens",
     "output_tokens",
 ];
-pub const LONG_TEXT: [&str; 4] = [INPUT, "output_messages", "tool_arguments", "tool_result"];
+const LONG_TEXT: [&str; 4] = [INPUT, "output_messages", "tool_arguments", "tool_result"];
 
 /// What the store holds. Written last, so a store without it is incomplete.
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
@@ -116,7 +118,7 @@ fn writer(path: &Path, schema: SchemaRef) -> Result<ArrowWriter<File>> {
 }
 
 /// The full steps, with the input text replaced by the numbers of its pieces.
-fn steps_schema(source: &Schema, shared: bool) -> SchemaRef {
+pub(crate) fn steps_schema(source: &Schema, shared: bool) -> SchemaRef {
     let fields = source.fields().iter().map(|field| {
         let kind = match field.data_type() {
             _ if shared && field.name() == INPUT => {
@@ -202,7 +204,7 @@ impl Pieces {
 }
 
 /// Refuse values that the store would change or could not put in order.
-fn check(batch: &RecordBatch) -> Result<()> {
+pub(crate) fn check(batch: &RecordBatch) -> Result<()> {
     for name in ["trace_id", "span_id", "start_time"] {
         let column = batch
             .column_by_name(name)
@@ -222,10 +224,33 @@ fn check(batch: &RecordBatch) -> Result<()> {
     Ok(())
 }
 
-/// Write the store beside its final place, then rename it. A failed build
-/// never looks complete. Rows must be in (trace_id, start_time, span_id) order.
+/// Steps on the way into a part.
+pub struct Rows {
+    /// The input is text, or a list of places in `texts` in the column `input_pieces`.
+    pub batch: RecordBatch,
+    /// Input text that is already cut into pieces. Two runs never share a place here.
+    pub texts: Option<StringViewArray>,
+}
+
+/// Write one part from steps with whole inputs. See `build_rows`.
 pub async fn build(
-    mut source: impl Stream<Item = Result<RecordBatch>> + Unpin,
+    source: impl Stream<Item = Result<RecordBatch>> + Unpin,
+    out: &Path,
+    manifest: Manifest,
+) -> Result<Manifest> {
+    let whole = |batch: Result<RecordBatch>| {
+        let texts = None;
+        batch.map(|batch| Rows { batch, texts })
+    };
+    build_rows(source.map(whole), out, manifest).await
+}
+
+/// Write the part beside its final place, then rename it. A failed build
+/// never looks complete. Rows must be in (trace_id, start_time, span_id) order.
+/// A first build, an append and a merge all end here. The same steps in the same
+/// order give the same files.
+pub async fn build_rows(
+    mut source: impl Stream<Item = Result<Rows>> + Unpin,
     out: &Path,
     mut manifest: Manifest,
 ) -> Result<Manifest> {
@@ -246,13 +271,26 @@ pub async fn build(
     let mut small = Vec::new();
     let mut last: Option<(String, i64, String)> = None;
     while let Some(batch) = source.next().await {
-        let batch = batch?;
+        let Rows { batch, texts } = batch?;
+        ensure!(
+            texts.is_none() || manifest.shared_messages,
+            "A store with whole inputs has no pieces"
+        );
         check(&batch)?;
         let text = |name: &str| -> Result<StringArray> {
             let column = batch.column_by_name(name).context(name.to_owned())?;
             Ok(cast(column, &DataType::Utf8)?.as_string().clone())
         };
-        let (runs, spans, inputs) = (text("trace_id")?, text("span_id")?, text(INPUT)?);
+        let (runs, spans) = (text("trace_id")?, text("span_id")?);
+        let inputs = match &texts {
+            None => Inputs::Whole(text(INPUT)?),
+            Some(texts) => {
+                let lists = batch.column_by_name(PIECES).context(PIECES)?;
+                Inputs::Cut(lists.as_list().clone(), texts)
+            }
+        };
+        // The number in this part for each place in `texts`.
+        let mut placed: HashMap<i64, i64> = HashMap::new();
         let start = batch.column_by_name("start_time").context("start_time")?;
         let start = cast(start, &DataType::Timestamp(TimeUnit::Microsecond, None))?;
         let start: &TimestampMicrosecondArray = start.as_primitive();
@@ -277,21 +315,39 @@ pub async fn build(
                     pieces.run.clear();
                 }
             }
-            if inputs.is_null(row) {
-                lists.append_null();
-                continue;
-            }
-            let input = inputs.value(row);
-            manifest.inputs += 1;
-            manifest.input_bytes += input.len() as u64;
-            if let Some(pieces) = &mut pieces {
-                for piece in split(input) {
-                    let id = pieces.add(run, piece, &mut manifest)?;
-                    lists.values().append_value(id);
-                    manifest.piece_uses += 1;
+            match &inputs {
+                Inputs::Whole(inputs) if inputs.is_valid(row) => {
+                    let input = inputs.value(row);
+                    manifest.input_bytes += input.len() as u64;
+                    if let Some(pieces) = &mut pieces {
+                        for piece in split(input) {
+                            let id = pieces.add(run, piece, &mut manifest)?;
+                            lists.values().append_value(id);
+                            manifest.piece_uses += 1;
+                        }
+                    }
                 }
-                lists.append(true);
+                Inputs::Cut(cut, texts) if cut.is_valid(row) => {
+                    let pieces = pieces.as_mut().expect("checked above");
+                    for place in cut.value(row).as_primitive::<Int64Type>().values() {
+                        let text = texts.value(*place as usize);
+                        let id = match placed.get(place) {
+                            Some(id) => *id,
+                            None => pieces.add(run, text, &mut manifest)?,
+                        };
+                        placed.insert(*place, id);
+                        lists.values().append_value(id);
+                        manifest.input_bytes += text.len() as u64;
+                        manifest.piece_uses += 1;
+                    }
+                }
+                _ => {
+                    lists.append_null();
+                    continue;
+                }
             }
+            manifest.inputs += 1;
+            lists.append(true);
         }
         manifest.rows += batch.num_rows() as u64;
 
@@ -323,15 +379,25 @@ pub async fn build(
         pieces.close()?;
     }
     write_summary(&partial.join("summary.parquet"), &small)?;
-    if manifest.shared_messages {
-        search::index::build(partial)?;
-    }
     fs::write(
         partial.join("store.json"),
         serde_json::to_vec_pretty(&manifest)?,
     )?;
+    // Put every file on disk before the part gets its real name. Otherwise a power
+    // cut could leave a part that looks complete and is not.
+    for file in fs::read_dir(partial)? {
+        File::open(file?.path())?.sync_all()?;
+    }
+    sync_folder(partial)?;
     fs::rename(partial, out)?;
+    sync_folder(out.parent().context("The store needs a parent folder")?)?;
     Ok(manifest)
+}
+
+/// The inputs of one batch.
+enum Inputs<'a> {
+    Whole(StringArray),
+    Cut(ListArray, &'a StringViewArray),
 }
 
 /// One short row per step, in time order.
