@@ -2,11 +2,13 @@
 
 # TraceDB
 
-**TL;DR — Stage 1.5 is in progress.** On Exgentic, [storing repeated messages once per run](results/context/README.md) cut compressed input storage from **852 MB to 155 MB** with ZSTD, including the lists needed to rebuild the text. All 335,077 inputs matched after reconstruction. We haven't timed individual reads from this design.
+**TL;DR — Stage 1.5 is in progress.** On Exgentic, [one full ClickHouse table plus a 16.3 MB table of step details](results/split/README.md) used **1.31 GB instead of 3.88 GB** for two full tables. A run opened in 10.7 ms. Five-minute summaries took about 4 ms.
+
+In a separate test, [storing repeated messages once per run](results/context/README.md) cut compressed input storage from **852 MB to 155 MB** with ZSTD, including the lists needed to rebuild the text. All 335,077 inputs matched after reconstruction. We haven't timed individual reads from this design.
 
 [Stage 1](results/full/README.md) tested ClickHouse on three complete data sets. Sorting AgentLogs by model cut one summary from 539.2 to 22.8 ms. Sorting by session made individual lookups faster. We timed 15 examples per data set.
 
-Next we'll test whether ClickHouse can read runs and summarize five-minute periods quickly while storing the text only once. DataFusion and SmithDB remain untested.
+Next we'll compare the cost of reading and updating these designs. DataFusion and SmithDB remain untested.
 
 [Read the Stage 1 write-up](docs/stage-1.md) to see which questions we asked, why the results differed and how to tell repeated text from repeated work.
 
@@ -19,7 +21,7 @@ We call the record of a run a **trace**. Each recorded step, such as a model cal
 ## The three stages
 
 1. **Test ClickHouse (done).** We loaded three public data sets and tried different ways to store the same steps. We measured query time and disk use. The [first test](results/exgentic/README.md) looked at one run. The [second test](results/study/README.md) included runs with up to 1,214 steps. The [third test](results/swe/README.md) checked whether the speed gain held for coding agents. The [full test](results/full/README.md) used all 526 source files and checked where ClickHouse stored every run.
-2. **Build a trace database in Rust (planned).** First, give ClickHouse a smaller table for time summaries and keep the text in one table sorted by run. Then try our own storage design with Apache DataFusion, the part that runs SQL queries. Use the same data and queries. Report where each design wins on speed or disk use and check that the answers match.
+2. **Build a trace database in Rust (planned).** Use the split ClickHouse tables as the comparison. Try our own storage design with Apache DataFusion, the part that runs SQL queries. Use the same data and queries. Report where each design wins on speed or disk use and check that the answers match.
 3. **Compare with SmithDB (optional).** If we can get access and run the same tests at a reasonable cost, publish the results alongside the other two. List any differences in hardware or test conditions.
 
 ## Try 150 sessions
