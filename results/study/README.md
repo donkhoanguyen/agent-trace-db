@@ -1,12 +1,12 @@
-# Where does ClickHouse get slow on agent traces?
+# Which way should you sort an agent's steps?
 
-The [first experiment](../exgentic/README.md) timed one trace. This one times 15 traces of different sizes, then tests a projection, a materialized view, compression and a second dataset.
+**Group steps by run if you often read a whole run.** This was faster for all 15 runs we tested. Sort by time if you mostly need totals for a short period. Our five-minute summary took 4.2 ms in time order and 13.0 ms in run order.
 
-**Short answer.** Sort order matters most. ClickHouse handled nearly every query here in under 50 ms when the table was sorted for it. The weak spot is wanting two sort orders at once, and it gets worse as traces get bigger.
+## How long did it take to read a run?
 
-## Fetching a whole trace
+The [first experiment](../exgentic/README.md) tested one run. This time we chose 15 from 626,278 steps in Exgentic. We sorted runs by step count and split the list into four equal groups. We picked three from each group and added the three largest runs separately.
 
-Exgentic, 626,278 spans, all stored payloads returned. Each number is the median over the traces in that group.
+The table uses ClickHouse terms. A trace is one run. A span is one step. A projection is an extra index that tells ClickHouse where to find each run. We returned all stored text and took the middle time (median) for each run. Each row below shows the median across the runs in that group.
 
 | Trace size | Sorted by time | Time + projection | Sorted by trace |
 |---|---:|---:|---:|
@@ -15,11 +15,15 @@ Exgentic, 626,278 spans, all stored payloads returned. Each number is the median
 | 77 to 154 spans | 83.1 ms | 78.0 ms | **11.7 ms** |
 | 805 to 1,214 spans | 626.6 ms | 618.2 ms | **111.4 ms** |
 
-Trace order won on all 15 traces, by 1.8x to 9.0x (median 3.3x).
+Grouping steps by run made lookups 1.8 to 9 times as fast. The middle speedup was 3.3 times.
 
-**Why the projection barely helped.** It is a small index (about 1 MiB) from trace ID to row position. It cut the rows checked from 626,278 to a median of 1,986. But the time layout already found matching rows cheaply by reading only the ID column. The expensive part is the payloads. One trace's spans are scattered across the table, and ClickHouse decompresses the blocks around each one. For the largest traces both time layouts read about 2.7 GB. The projection cannot move the payloads closer together.
+### Why did the extra index help so little?
 
-By default ClickHouse did not use this projection. The table is under the 1,000,000-row threshold (`min_table_rows_to_use_projection_index`), and reading in time order was preferred. The timings above lower that threshold and turn off `optimize_read_in_order` for all three layouts.
+The index took about 1 MiB. It cut the number of rows ClickHouse checked from 626,278 to a median of 1,986. But even without the index, ClickHouse could check IDs cheaply.
+
+Most of the work came after it found the IDs. Imagine looking up 800 steps and finding each on a different page. The index gives you the page numbers. You still have to open the pages. ClickHouse had to unpack blocks of text in many places. For the largest runs, both tables sorted by time processed about 2.7 GB.
+
+ClickHouse skipped the index by default. The table had fewer than one million rows, and ClickHouse preferred to read in time order. We set `min_table_rows_to_use_projection_index=1` and `optimize_read_in_order=0` for all three versions of the lookup test.
 
 ## The cost of choosing one order
 
@@ -30,46 +34,43 @@ By default ClickHouse did not use this projection. The table is under the 1,000,
 | One session (AgentLogs) | session, **11.2 ms** | model, 15.0 ms |
 | Filter by one model (AgentLogs) | model, **6.4 ms** | session, 35.5 ms |
 
-No order wins both queries in a pair. Keeping both full Exgentic tables takes 3.88 GB, against 1.30 GB for trace order alone.
+Keeping both full Exgentic tables took 3.88 GB. The table sorted by run alone took 1.30 GB.
 
-AgentLogs has 4.8 million events with smaller payloads, so its lookup gap is narrower. Session order won 14 of 15 lookups.
+We also tried AgentLogs, a second data set with 4.8 million events. We grouped these events by conversation (session) or by AI model. Grouping by session was faster for 14 of 15 conversations. Grouping by model was faster when we asked for totals for one model.
 
-## Daily totals
+## Should we save daily totals?
 
-A materialized view keeps running totals as rows arrive. It answered in 2.3 ms, against 8.4 ms from the raw rows, and all 72 day/model totals matched. The raw side is a narrow table of 360,705 calls, so the view saves only a few milliseconds at this size.
+ClickHouse can update a separate table of totals as data arrives. It calls this a materialized view. Reading the saved totals took 2.3 ms. Adding up 360,705 calls each time took 8.4 ms. Both methods gave the same totals for all 72 combinations of day and model.
 
-## Compression
+## How much space did the messages take?
 
-Same 39,289 rows (1.53 GB of input messages), written in both orders with both codecs.
+We took the same 39,289 steps with 1.53 GB of input messages. We tried two ways to compress the messages (LZ4 and ZSTD) in each order.
 
 | Codec | Sorted by time | Sorted by trace | Saved by sorting |
 |---|---:|---:|---:|
 | LZ4 | 437.0 MB | 408.5 MB | 7% |
 | ZSTD(3) | 101.8 MB | **69.5 MB** | 32% |
 
-Agent calls resend earlier context, so neighbouring spans in a trace probably share long stretches of text. That would explain why sorting helps ZSTD more than LZ4, but we did not test the cause.
+With ZSTD, grouping messages by run saved 32%. An agent often sends earlier messages again with its next request. A compressor may save space when those copies sit together. We didn't test that explanation directly.
 
-## What this means for Stage 2
+## What should we try next?
 
-A new engine has little to gain on daily totals, model filters or small trace lookups. Those already take milliseconds.
+Can we match 111 ms for large runs and 4.2 ms for a five-minute summary while using less than 3.88 GB?
 
-The target worth trying is **fast trace lookups and fast time windows without storing payloads twice**, especially for traces with 800+ spans. Success would mean matching 111 ms and 4.2 ms together, in less than 3.88 GB.
+First we'll try two ClickHouse tables. One will hold the full steps grouped by run. The other will hold only the fields needed for time summaries. That way we store the long messages once. We'll use this design as a comparison for the planned [Rust database](../../README.md#the-three-stages).
 
-There is a fair ClickHouse rival to test first. Keep a narrow time-ordered table for filtering and one trace-ordered table for payloads. We have not measured it. If it hits the target, a new engine needs a different justification.
+## What the test leaves open
 
-## Limits
+- We used one shared ARM machine with four cores. We ran one query at a time with data already in memory where possible. We didn't add data during the test. Times may change with several users or after a restart.
+- Each size group had only three examples. Reading the three largest runs took 28.5 to 247.7 ms in run order. The largest response was about 340 MB.
+- We loaded 32 of 505 AgentLogs files. Some conversations continue in files we skipped. An event in AgentLogs can differ from a step in Exgentic.
+- We loaded each compression test once. The times include reading the source files, so they can't tell us which method compresses faster.
 
-- One shared 4-core ARM VM, warm caches, one query at a time, no writes during the test. Nothing here says how ClickHouse behaves under load or from cold storage.
-- 15 traces per dataset. Each size group has three, so read those rows as examples.
-- Large traces vary a lot. Trace order took 28.5 to 247.7 ms on the biggest three. Response size also differs, up to about 340 MB.
-- AgentLogs is 32 of 505 files. Some sessions continue in files we did not load. Its events are not spans.
-- Exgentic compression used one load per case. Load times in `codecs.tsv` include reading the source, so do not use them to compare codec speed.
+## Repeat the test
 
-## Files and rerunning
+See the [summary](summary.tsv), [315 timed queries](measurements.tsv), [compression results](codecs.tsv) and [disk use](storage.tsv). We used ClickHouse 26.12.11.7. After one practice run, we timed each query three times per example. The last digit of `iteration` gives the repeat number. The other digits identify the example. We checked each answer against the others using a hash and stopped on any difference.
 
-[Summary](summary.tsv), [raw timings](measurements.tsv) (315 queries), [compression](codecs.tsv), [storage](storage.tsv). The raw `iteration` column is the item number times 10, plus the repeat (1 to 3). Every layout had to return identical rows, checked by hash, or the run stopped. ClickHouse 26.12.11.7.
-
-Load the [full Exgentic dataset](../../README.md#full-experiment) first, keep the server running, then
+Load [all Exgentic files](../../README.md#full-experiment). Leave the server running. The commands below rebuild the study tables and overwrite the local copies of the timing, compression and summary files.
 
 ```sh
 scripts/load-agentlogs
