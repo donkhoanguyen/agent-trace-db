@@ -56,7 +56,7 @@ def datafusion(name, table):
     return sql.replace('{table}', table).replace('{dimension}', 'model')
 
 
-def variants(name, store, designs=DESIGNS):
+def variants(name, store, pin, designs=DESIGNS):
     """Map each design to (engine, SQL, extra settings) for one question."""
     out = {}
     for design in designs:
@@ -68,7 +68,9 @@ def variants(name, store, designs=DESIGNS):
         if name == 'token' and design == 'clickhouse_store':
             # The messages sit in another file. We wrote no ClickHouse search for that.
             continue
-        out[design] = engine, clickhouse(name, table, store), {}
+        # Name the snapshot, so both engines read the same Iceberg files.
+        settings = {'iceberg_snapshot_id': pin} if table == 'iceberg_trace' else {}
+        out[design] = engine, clickhouse(name, table, store), settings
         if name == 'token' and design == 'clickhouse_split':
             out['clickhouse_split_no_index'] = engine, out[design][1], NO_INDEX
     return out

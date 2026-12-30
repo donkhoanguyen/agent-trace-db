@@ -49,6 +49,7 @@ fn write_value(column: &ArrayRef, row: usize, out: &mut Vec<u8>) -> Result<()> {
         DataType::Boolean => write!(out, "{}", column.as_boolean().value(row))?,
         DataType::Int64 => write!(out, "{}", column.as_primitive::<Int64Type>().value(row))?,
         DataType::Float64 => match column.as_primitive::<Float64Type>().value(row) {
+            x if x.is_nan() => out.extend_from_slice(b"nan"),
             // ClickHouse switches to an exponent for very small and very large numbers.
             x if x != 0.0 && !(1e-6..1e21).contains(&x.abs()) => write!(out, "{x:e}")?,
             x => write!(out, "{x}")?,
@@ -107,6 +108,7 @@ fn write_time(micros: i64, out: &mut Vec<u8>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use datafusion::arrow::array::Float64Array;
 
     #[test]
     fn dates_match_known_times() {
@@ -118,6 +120,24 @@ mod tests {
         ] {
             let mut out = Vec::new();
             write_time(micros, &mut out).unwrap();
+            assert_eq!(String::from_utf8(out).unwrap(), expected);
+        }
+    }
+
+    #[test]
+    fn numbers_match_clickhouse() {
+        for (number, expected) in [
+            (0.0, "0"),
+            (0.25, "0.25"),
+            (1e20, "100000000000000000000"),
+            (1e21, "1e21"),
+            (1e-7, "1e-7"),
+            (f64::NAN, "nan"),
+            (f64::NEG_INFINITY, "-inf"),
+        ] {
+            let column: ArrayRef = std::sync::Arc::new(Float64Array::from(vec![number]));
+            let mut out = Vec::new();
+            write_value(&column, 0, &mut out).unwrap();
             assert_eq!(String::from_utf8(out).unwrap(), expected);
         }
     }

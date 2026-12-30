@@ -78,7 +78,7 @@ pub async fn add_store(ctx: &SessionContext, store: &Path, prefix: &str) -> Resu
 pub async fn add_iceberg(ctx: &SessionContext, metadata: &Path) -> Result<Snapshot> {
     let snapshot = Snapshot::open(metadata).await?;
     ctx.register_table("iceberg", snapshot.provider().await?)?;
-    let files = parquet(ctx, &snapshot.files().await?, BY_RUN).await?;
+    let files = parquet(ctx, &snapshot.files, BY_RUN).await?;
     ctx.register_table("iceberg_files", files)?;
     Ok(snapshot)
 }
