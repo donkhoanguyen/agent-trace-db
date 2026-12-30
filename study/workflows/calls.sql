@@ -32,6 +32,8 @@ WITH
     multiIf(
         is_shell, shell_kind,
         startsWith(verb, 'str_replace'), if(command = 'view', 'read', 'change'),
+        verb IN ('reboot_device', 'grant_app_permission', 'reseat_sim_card', 'login', 'logout'), 'change',
+        verb IN ('can_send_mms', 'run_speed_test'), 'read',
         match(verb, '^(run_tests?|test)$'), 'check',
         match(verb, '^(get|show|search|list|find|read|view|lookup|check|calculate|fetch|retrieve|grep|glob|ls|think)(_|$)'), 'read',
         match(verb, '^(add|apply|approve|book|cancel|clear|complete|create|delete|disable|edit|enable|exchange|finish|insert|like|modify|move|multiedit|pay|place|post|refuel|remove|reset|resume|return|send|set|submit|suspend|toggle|transfer|unlike|update|upload|write)(_|$)'), 'change',

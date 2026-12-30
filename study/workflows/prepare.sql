@@ -25,10 +25,10 @@ CREATE TABLE repeats ENGINE = MergeTree ORDER BY (trace_id, pos) AS
 SELECT session_id, benchmark, trace_id, pos, tool_label, kind, result_bytes,
        dateDiff('microsecond', start_time, end_time) / 1e6 AS seconds,
        multiIf(
-           NOT has_input, 'missing_data',
            overlaps > last.2 - last.3, 'overlapping_calls',
            kind = 'check' AND changes > last.5, 'check_after_change',
            last.4, 'retry_after_error',
+           failed, 'failed_repeat',
            kind = 'change', 'repeated_change',
            kind = 'unknown', 'unknown_action',
            changes > last.5, 'read_after_change',
@@ -46,7 +46,7 @@ FROM (
                ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS last
     FROM steps
 )
-WHERE last.1 > 0;
+WHERE last.1 > 0 AND has_input;
 
 -- Treat a run of the same tool as one step, then list every sequence of two to four steps.
 CREATE TABLE sequences ENGINE = MergeTree ORDER BY (benchmark, item) AS

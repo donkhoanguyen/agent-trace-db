@@ -112,7 +112,11 @@ class Workflows(unittest.TestCase):
         self.expect('missing_data', [('get_order', {}, None), ('get_order', {}, None)])
 
     def test_missing_arguments(self):
-        self.expect('missing_data', [('get_order', None, 'x'), ('get_order', None, 'x')])
+        self.trace([('get_order', None, 'x'), ('get_order', None, 'x')])
+        self.assertEqual(self.reasons(), {})
+
+    def test_failed_repeat_has_no_savings_claim(self):
+        self.expect('failed_repeat', [('get_order', {}, 'x'), ('get_order', {}, 'x', {'failed': True})])
 
     def test_different_calls_and_traces_are_not_repeats(self):
         self.trace([('get_order', {'id': 1}, 'x'), ('get_order', {'id': 2}, 'x')], session='s')
@@ -147,6 +151,8 @@ class Workflows(unittest.TestCase):
 
     def test_tool_names(self):
         cases = dict(mcp__env__get_user='read', spotify__delete_song='change', Read='read', Write='change',
+                     reboot_device='change', grant_app_permission='change', reseat_sim_card='change',
+                     login='change', logout='change', can_send_mms='read', run_speed_test='read',
                      run_tests='check', getaway='unknown', message='unknown', apply_patch='change')
         for tool in cases:
             self.trace([(tool, {}, 'x')])
