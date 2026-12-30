@@ -1,0 +1,6 @@
+workload	bucket	layout	items	min_rows	max_rows	median_ms	min_ms	max_ms	median_rows_read	median_read_mb
+token	all	iceberg_time	1	20	20	367.7	367.7	367.7	7047	16.71
+token	all	iceberg_trace	1	20	20	80.9	80.9	80.9	1942	4.76
+token	all	native_time	1	20	20	57.3	57.3	57.3	3427	175.92
+token	all	native_trace	1	20	20	39.4	39.4	39.4	589657	105.39
+token	all	native_trace_index	1	20	20	11.6	11.6	11.6	589332	6.44
