@@ -7,7 +7,7 @@
 use anyhow::{Result, bail};
 use datafusion::common::ScalarValue;
 use datafusion::prelude::SessionContext;
-use futures::StreamExt;
+use futures::{StreamExt, stream::BoxStream};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -16,7 +16,7 @@ use std::io::{BufRead, Write};
 use crate::{tables, tsv};
 
 #[derive(Deserialize)]
-struct Request {
+pub struct Request {
     sql: String,
     #[serde(default)]
     params: BTreeMap<String, Value>,
@@ -45,7 +45,24 @@ pub async fn serve(ctx: &SessionContext, input: impl BufRead, mut out: impl Writ
 }
 
 async fn answer(ctx: &SessionContext, line: &str, out: &mut impl Write) -> Result<usize> {
-    let request: Request = serde_json::from_str(line)?;
+    let mut parts = chunks(ctx, serde_json::from_str(line)?).await?;
+    let mut total = 0;
+    while let Some(part) = parts.next().await {
+        let (rows, text) = part?;
+        total += rows;
+        if !text.is_empty() {
+            writeln!(out, "{}", text.len())?;
+            out.write_all(&text)?;
+        }
+    }
+    Ok(total)
+}
+
+/// Run one request. Each item holds a row count and those rows as ready text.
+pub async fn chunks(
+    ctx: &SessionContext,
+    request: Request,
+) -> Result<BoxStream<'static, Result<(usize, Vec<u8>)>>> {
     let mut params = Vec::new();
     for (name, value) in request.params {
         params.push((
@@ -57,22 +74,19 @@ async fn answer(ctx: &SessionContext, line: &str, out: &mut impl Write) -> Resul
             },
         ));
     }
-    let mut stream = tables::query(ctx, &request.sql, &params)
+    let batches = tables::query(ctx, &request.sql, &params)
         .await?
         .execute_stream()
         .await?;
-    let mut rows = 0;
-    let mut text = Vec::new();
-    while let Some(batch) = stream.next().await {
-        let batch = batch?;
-        rows += batch.num_rows();
-        if request.format == Format::Null || batch.num_rows() == 0 {
-            continue;
-        }
-        text.clear();
-        tsv::write_rows(&batch, &mut text)?;
-        writeln!(out, "{}", text.len())?;
-        out.write_all(&text)?;
-    }
-    Ok(rows)
+    let silent = request.format == Format::Null;
+    Ok(batches
+        .map(move |batch| {
+            let batch = batch?;
+            let mut text = Vec::new();
+            if !silent {
+                tsv::write_rows(&batch, &mut text)?;
+            }
+            Ok((batch.num_rows(), text))
+        })
+        .boxed())
 }

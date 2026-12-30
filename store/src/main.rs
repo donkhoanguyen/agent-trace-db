@@ -4,31 +4,38 @@ use datafusion::common::ScalarValue;
 use datafusion::prelude::SessionContext;
 use futures::StreamExt;
 use std::io::{BufWriter, Write};
-use std::path::PathBuf;
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
 
-use tracestore::{serve::serve, snapshot::Snapshot, storage, tables, tsv};
+use tracestore::{
+    files, http, remote::Place, serve::serve, snapshot::Snapshot, storage, tables, tsv,
+};
 
 /// Store repeated conversation messages once per run and query them with DataFusion.
 #[derive(Parser)]
 #[command(version)]
 struct Cli {
-    /// Folder that holds the store.
+    /// Folder that holds the store, or s3://bucket/prefix.
     #[arg(long, global = true, default_value = ".local/store")]
-    store: PathBuf,
+    store: String,
     #[command(subcommand)]
     command: Action,
 }
 
 #[derive(Subcommand)]
 enum Action {
-    /// Copy one Iceberg snapshot into a new store.
+    /// Copy one Iceberg snapshot or sorted Parquet files into a new store.
     Build {
-        /// The snapshot's metadata.json file. Steps must be sorted by run.
+        /// The snapshot's metadata.json file, a Parquet file, or a folder of them.
+        /// Steps must be sorted by run.
         #[arg(long)]
         from: PathBuf,
         /// Keep every input whole. Use this copy to measure what sharing messages saves.
         #[arg(long)]
         whole_inputs: bool,
+        /// A JSON file that names the run, order, message and summary columns.
+        #[arg(long)]
+        layout: Option<PathBuf>,
     },
     /// Rebuild every step and compare every field with the snapshot.
     Verify {
@@ -69,13 +76,27 @@ enum Action {
         #[arg(long)]
         iceberg: Option<PathBuf>,
     },
+    /// Answer JSON requests over HTTP, for several clients at once.
+    Http {
+        #[arg(long, default_value = "127.0.0.1:19092")]
+        listen: SocketAddr,
+        /// Queries that run at the same time. Others wait.
+        #[arg(long, default_value_t = 4)]
+        queries: usize,
+        /// Queries that may wait. The server refuses more.
+        #[arg(long, default_value_t = 1024)]
+        waiting: usize,
+        /// Megabytes that sorting, grouping and rebuilding may use together.
+        #[arg(long, default_value_t = 4096)]
+        memory_mb: usize,
+    },
     /// Answer JSON requests from stdin. The speed test uses this.
     Serve {
         #[arg(long)]
         iceberg: Option<PathBuf>,
         /// Another store, with table names that start with `control_`.
         #[arg(long)]
-        control: Option<PathBuf>,
+        control: Option<String>,
     },
 }
 
@@ -107,34 +128,64 @@ async fn show(ctx: &SessionContext, sql: &str, params: &[(&str, ScalarValue)]) -
     Ok(out.flush()?)
 }
 
+/// Iceberg names a snapshot with a metadata.json file. Other sources are Parquet.
+fn is_iceberg(path: &Path) -> bool {
+    path.extension().is_some_and(|end| end == "json")
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
-    if let Action::Build { from, whole_inputs } = &cli.command {
-        let snapshot = Snapshot::open(from).await?;
-        let manifest = storage::Manifest {
+    if let Action::Build {
+        from,
+        whole_inputs,
+        layout,
+    } = &cli.command
+    {
+        ensure!(
+            !cli.store.contains("://"),
+            "Build the store in a local folder, then copy it"
+        );
+        let out = Path::new(&cli.store);
+        let mut manifest = storage::Manifest {
             source: from.canonicalize()?.display().to_string(),
-            snapshot: snapshot.id,
             shared_messages: !whole_inputs,
             ..Default::default()
         };
-        let done = storage::build(snapshot.rows().await?, &cli.store, manifest).await?;
+        if let Some(path) = layout {
+            manifest.layout = serde_json::from_slice(&std::fs::read(path)?)?;
+        }
+        let done = if is_iceberg(from) {
+            let snapshot = Snapshot::open(from).await?;
+            manifest.snapshot = snapshot.id;
+            storage::build(snapshot.rows().await?, out, manifest).await?
+        } else {
+            storage::build(files::rows(files::list(from)?), out, manifest).await?
+        };
         println!("{}", serde_json::to_string_pretty(&done)?);
         return Ok(());
     }
 
-    let ctx = tables::session();
-    let manifest = tables::add_store(&ctx, &cli.store, "").await?;
+    let ctx = tables::limited_session(match cli.command {
+        Action::Http { memory_mb, .. } => Some(memory_mb << 20),
+        _ => None,
+    })?;
+    let manifest = tables::add_place(&ctx, &Place::open(&cli.store)?, "").await?;
     let sql = |text: &str| text.replace("{table}", "spans");
     match cli.command {
         Action::Build { .. } => unreachable!("handled above"),
         Action::Verify { from } => {
-            let snapshot = Snapshot::open(&from).await?;
-            ensure!(
-                snapshot.id == manifest.snapshot,
-                "The store came from another snapshot"
-            );
-            let rows = tables::verify(&ctx, &snapshot).await?;
+            let rows = if is_iceberg(&from) {
+                let snapshot = Snapshot::open(&from).await?;
+                ensure!(
+                    snapshot.id == manifest.snapshot,
+                    "The store came from another snapshot"
+                );
+                tables::verify(&ctx, &snapshot).await?
+            } else {
+                let source = files::rows(files::list(&from)?);
+                tables::verify_rows(&ctx, &manifest.layout, source).await?
+            };
             ensure!(
                 rows as u64 == manifest.rows,
                 "Expected {} rows",
@@ -182,12 +233,18 @@ async fn main() -> Result<()> {
             }
             show(&ctx, &query, &[]).await
         }
+        Action::Http {
+            listen,
+            queries,
+            waiting,
+            ..
+        } => http::listen(ctx, listen, http::Limits { queries, waiting }).await,
         Action::Serve { iceberg, control } => {
             if let Some(path) = iceberg {
                 tables::add_iceberg(&ctx, &path).await?;
             }
             if let Some(path) = control {
-                tables::add_store(&ctx, &path, "control_").await?;
+                tables::add_place(&ctx, &Place::open(&path)?, "control_").await?;
             }
             serve(&ctx, std::io::stdin().lock(), std::io::stdout().lock()).await
         }

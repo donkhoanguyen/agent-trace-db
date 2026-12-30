@@ -1,0 +1,7 @@
+{
+  "run": "session_id",
+  "order": ["entry_index"],
+  "shared": "messages",
+  "summary": ["model", "session_id", "entry_index", "event_type", "created", "prompt_tokens", "completion_tokens"],
+  "long_text": ["messages"]
+}

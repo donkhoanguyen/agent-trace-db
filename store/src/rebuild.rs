@@ -7,6 +7,7 @@ use datafusion::arrow::record_batch::RecordBatch;
 use datafusion::catalog::{Session, TableProvider};
 use datafusion::common::config::ConfigOptions;
 use datafusion::common::{DataFusionError, Result, exec_datafusion_err};
+use datafusion::execution::memory_pool::{MemoryConsumer, MemoryReservation};
 use datafusion::execution::{SendableRecordBatchStream, TaskContext};
 use datafusion::logical_expr::{Expr, TableProviderFilterPushDown, TableType};
 use datafusion::physical_expr::projection::ProjectionMapping;
@@ -22,8 +23,8 @@ use std::fmt;
 use std::ops::Range;
 use std::sync::Arc;
 
+use crate::storage::PIECES;
 use crate::storage::pieces::PieceFile;
-use crate::storage::{INPUT, PIECES};
 
 /// Stop adding inputs to a batch once their text reaches this size.
 const BATCH_BYTES: usize = 16 << 20;
@@ -47,6 +48,8 @@ struct Work {
     batch: RecordBatch,
     row: usize,
     loaded: Option<Loaded>,
+    /// Counts the loaded pieces and the rebuilt text against the session's limit.
+    memory: MemoryReservation,
 }
 
 /// The pieces that one input needs. None if the input is missing.
@@ -96,10 +99,12 @@ impl Work {
                     .is_some_and(|loaded| loaded.covers(&want))
                 {
                     let range = plan_read(&lists, row).expect("this input has pieces");
-                    self.loaded = Some(Loaded {
-                        first: range.start,
-                        text: pieces.read(range)?,
-                    });
+                    self.loaded = None;
+                    let first = range.start;
+                    let found = pieces.read(range)?;
+                    self.memory
+                        .try_resize(found.get_buffer_memory_size() + text.len())?;
+                    self.loaded = Some(Loaded { first, text: found });
                 }
                 let loaded = self.loaded.as_ref().expect("just read");
                 for id in lists.value(row).as_primitive::<Int64Type>().values() {
@@ -114,6 +119,9 @@ impl Work {
             );
             self.row += 1;
         }
+        let loaded = self.loaded.as_ref();
+        let loaded = loaded.map_or(0, |loaded| loaded.text.get_buffer_memory_size());
+        self.memory.try_resize(loaded + text.capacity())?;
         let text = StringArray::try_new(
             OffsetBuffer::new(ScalarBuffer::from(ends)),
             text.into(),
@@ -130,16 +138,22 @@ impl Work {
 struct RebuildExec {
     steps: Arc<dyn ExecutionPlan>,
     column: usize,
+    /// What the rebuilt column is called.
+    name: Arc<str>,
     pieces: Arc<PieceFile>,
     properties: Arc<PlanProperties>,
     metrics: ExecutionPlanMetricsSet,
 }
 
 impl RebuildExec {
-    fn try_new(steps: Arc<dyn ExecutionPlan>, pieces: Arc<PieceFile>) -> Result<Self> {
+    fn try_new(
+        steps: Arc<dyn ExecutionPlan>,
+        name: Arc<str>,
+        pieces: Arc<PieceFile>,
+    ) -> Result<Self> {
         let source = steps.schema();
         let column = source.index_of(PIECES)?;
-        let schema = whole(&source);
+        let schema = whole(&source, &name);
         // Rows keep their order, so carry over what we know about the other columns.
         let same = source
             .fields()
@@ -165,6 +179,7 @@ impl RebuildExec {
         Ok(Self {
             steps,
             column,
+            name,
             pieces,
             properties: Arc::new(properties),
             metrics,
@@ -174,7 +189,7 @@ impl RebuildExec {
 
 impl DisplayAs for RebuildExec {
     fn fmt_as(&self, _: DisplayFormatType, f: &mut fmt::Formatter) -> fmt::Result {
-        write!(f, "RebuildExec: {PIECES} -> {INPUT}")
+        write!(f, "RebuildExec: {PIECES} -> {}", self.name)
     }
 }
 
@@ -201,6 +216,7 @@ impl ExecutionPlan for RebuildExec {
     ) -> Result<Arc<dyn ExecutionPlan>> {
         Ok(Arc::new(Self::try_new(
             children.remove(0),
+            self.name.clone(),
             self.pieces.clone(),
         )?))
     }
@@ -224,6 +240,8 @@ impl ExecutionPlan for RebuildExec {
         partition: usize,
         context: Arc<TaskContext>,
     ) -> Result<SendableRecordBatchStream> {
+        let consumer = MemoryConsumer::new("RebuildExec");
+        let memory = consumer.register(context.memory_pool());
         let steps = self.steps.execute(partition, context)?;
         let (pieces, column, schema) = (self.pieces.clone(), self.column, self.schema());
         let rows = MetricBuilder::new(&self.metrics).output_rows(partition);
@@ -236,6 +254,7 @@ impl ExecutionPlan for RebuildExec {
                 batch,
                 row: 0,
                 loaded: None,
+                memory: memory.new_empty(),
             };
             futures::stream::try_unfold(work, move |mut work| {
                 let (pieces, schema) = (pieces.clone(), schema.clone());
@@ -262,12 +281,12 @@ impl ExecutionPlan for RebuildExec {
 }
 
 /// The same columns in the same places, with text instead of piece numbers.
-fn whole(steps: &Schema) -> SchemaRef {
+fn whole(steps: &Schema, name: &str) -> SchemaRef {
     let fields = steps
         .fields()
         .iter()
         .map(|field| match field.name() == PIECES {
-            true => Arc::new(Field::new(INPUT, DataType::Utf8, true)),
+            true => Arc::new(Field::new(name, DataType::Utf8, true)),
             false => field.clone(),
         });
     Arc::new(Schema::new(fields.collect::<Vec<_>>()))
@@ -276,15 +295,18 @@ fn whole(steps: &Schema) -> SchemaRef {
 #[derive(Debug)]
 pub struct Spans {
     steps: Arc<dyn TableProvider>,
+    name: Arc<str>,
     pieces: Arc<PieceFile>,
     schema: SchemaRef,
 }
 
 impl Spans {
-    pub fn new(steps: Arc<dyn TableProvider>, pieces: PieceFile) -> Self {
-        let schema = whole(&steps.schema());
+    /// `name` is the column that the pieces belong to.
+    pub fn new(steps: Arc<dyn TableProvider>, name: &str, pieces: PieceFile) -> Self {
+        let schema = whole(&steps.schema(), name);
         Self {
             steps,
+            name: name.into(),
             pieces: Arc::new(pieces),
             schema,
         }
@@ -305,7 +327,7 @@ impl TableProvider for Spans {
         &self,
         filters: &[&Expr],
     ) -> Result<Vec<TableProviderFilterPushDown>> {
-        let on_input = |filter: &Expr| filter.column_refs().iter().any(|c| c.name == INPUT);
+        let on_input = |filter: &Expr| filter.column_refs().iter().any(|c| *c.name == *self.name);
         Ok(filters
             .iter()
             .map(|filter| match on_input(filter) {
@@ -327,6 +349,10 @@ impl TableProvider for Spans {
         if steps.schema().index_of(PIECES).is_err() {
             return Ok(steps);
         }
-        Ok(Arc::new(RebuildExec::try_new(steps, self.pieces.clone())?))
+        Ok(Arc::new(RebuildExec::try_new(
+            steps,
+            self.name.clone(),
+            self.pieces.clone(),
+        )?))
     }
 }

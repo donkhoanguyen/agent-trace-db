@@ -11,37 +11,53 @@ use datafusion::datasource::file_format::parquet::ParquetFormat;
 use datafusion::datasource::listing::{
     ListingOptions, ListingTable, ListingTableConfig, ListingTableUrl,
 };
-use datafusion::prelude::{SessionConfig, SessionContext, col};
+use datafusion::execution::runtime_env::RuntimeEnvBuilder;
+use datafusion::prelude::{SessionConfig, SessionContext, ident};
 use futures::{Stream, StreamExt};
 use std::path::Path;
 use std::sync::Arc;
 
 use crate::functions;
 use crate::rebuild::Spans;
+use crate::remote::Place;
 use crate::snapshot::Snapshot;
-use crate::storage::{Manifest, SUMMARY, pieces::PieceFile};
-
-const BY_RUN: [&str; 3] = ["trace_id", "start_time", "span_id"];
-const BY_TIME: [&str; 3] = ["start_time", "trace_id", "span_id"];
+use crate::storage::{Layout, Manifest};
 
 pub fn session() -> SessionContext {
+    limited_session(None).expect("the default settings are valid")
+}
+
+/// `memory` limits the bytes that all queries of this session may reserve together.
+/// Sorting, grouping and rebuilding reserve memory. Reading Parquet does not, so the
+/// process can use more than this.
+pub fn limited_session(memory: Option<usize>) -> Result<SessionContext> {
     let mut config = SessionConfig::new().with_information_schema(true);
     // Check filters first, then decode text only for the rows that match.
     config.options_mut().execution.parquet.pushdown_filters = true;
-    let ctx = SessionContext::new_with_config(config);
+    let mut runtime = RuntimeEnvBuilder::new();
+    if let Some(bytes) = memory {
+        runtime = runtime.with_memory_limit(bytes, 1.0);
+    }
+    let ctx = SessionContext::new_with_config_rt(config, runtime.build_arc()?);
     functions::register(&ctx);
-    ctx
+    Ok(ctx)
 }
 
 async fn parquet(
     ctx: &SessionContext,
     paths: &[String],
-    order: [&str; 3],
+    order: &[&str],
 ) -> Result<Arc<dyn TableProvider>> {
     let state = ctx.state();
     let options = ListingOptions::new(Arc::new(ParquetFormat::default()))
         .with_session_config_options(state.config())
-        .with_file_sort_order(vec![order.map(|name| col(name).sort(true, false)).to_vec()]);
+        .with_file_sort_order(vec![
+            // Column names can have capitals, so do not parse them as SQL.
+            order
+                .iter()
+                .map(|name| ident(*name).sort(true, false))
+                .collect(),
+        ]);
     let paths = paths
         .iter()
         .map(ListingTableUrl::parse)
@@ -55,21 +71,38 @@ async fn parquet(
 /// Add `{prefix}spans`, `{prefix}summary` and, if the store shares messages,
 /// `{prefix}steps` and `{prefix}pieces`.
 pub async fn add_store(ctx: &SessionContext, store: &Path, prefix: &str) -> Result<Manifest> {
-    let manifest = Manifest::read(store)?;
-    let store = store.canonicalize()?;
-    let file = |name: &str| store.join(format!("{name}.parquet"));
-    let url = |name: &str| vec![file(name).display().to_string()];
-    let steps = parquet(ctx, &url("steps"), BY_RUN).await?;
-    let summary = parquet(ctx, &url("summary"), BY_TIME).await?;
+    add_place(ctx, &Place::Local(store.into()), prefix).await
+}
+
+/// The same for a store in a folder or on S3.
+pub async fn add_place(ctx: &SessionContext, store: &Place, prefix: &str) -> Result<Manifest> {
+    let manifest = Manifest::open(store).await?;
+    store.register(ctx);
+    let steps = parquet(
+        ctx,
+        &[store.url("steps.parquet")?],
+        &manifest.layout.by_run(),
+    )
+    .await?;
+    let summary = parquet(
+        ctx,
+        &[store.url("summary.parquet")?],
+        &manifest.layout.by_time(),
+    )
+    .await?;
     ctx.register_table(format!("{prefix}summary"), summary)?;
     if !manifest.shared_messages {
         ctx.register_table(format!("{prefix}spans"), steps)?;
         return Ok(manifest);
     }
     let order = ["trace_id", "piece_id", "text"];
-    let pieces = parquet(ctx, &url("pieces"), order).await?;
+    let pieces = parquet(ctx, &[store.url("pieces.parquet")?], &order).await?;
     ctx.register_table(format!("{prefix}pieces"), pieces)?;
-    let spans = Spans::new(steps.clone(), PieceFile::open(&file("pieces"))?);
+    let spans = Spans::new(
+        steps.clone(),
+        &manifest.layout.shared,
+        store.pieces("pieces.parquet").await?,
+    );
     ctx.register_table(format!("{prefix}steps"), steps)?;
     ctx.register_table(format!("{prefix}spans"), Arc::new(spans))?;
     Ok(manifest)
@@ -81,7 +114,7 @@ pub async fn add_store(ctx: &SessionContext, store: &Path, prefix: &str) -> Resu
 pub async fn add_iceberg(ctx: &SessionContext, metadata: &Path) -> Result<Snapshot> {
     let snapshot = Snapshot::open(metadata).await?;
     ctx.register_table("iceberg", snapshot.provider().await?)?;
-    let files = parquet(ctx, &snapshot.files, BY_RUN).await?;
+    let files = parquet(ctx, &snapshot.files, &Layout::default().by_run()).await?;
     ctx.register_table("iceberg_files", files)?;
     Ok(snapshot)
 }
@@ -104,12 +137,20 @@ pub async fn query(
 
 /// Rebuild every row and compare every field with the snapshot. Returns the row count.
 pub async fn verify(ctx: &SessionContext, snapshot: &Snapshot) -> Result<usize> {
-    let sql = "SELECT * FROM spans ORDER BY trace_id, start_time, span_id";
-    let ours = ctx.sql(sql).await?.execute_stream().await?;
-    let rows = compare(snapshot.rows().await?, ours.map(|batch| Ok(batch?))).await?;
-    let fields = SUMMARY.join(", ");
-    let sorted =
-        |table| format!("SELECT {fields} FROM {table} ORDER BY start_time, trace_id, span_id");
+    verify_rows(ctx, &Layout::default(), snapshot.rows().await?).await
+}
+
+/// The same for any source whose rows are in the order of the layout.
+pub async fn verify_rows(
+    ctx: &SessionContext,
+    layout: &Layout,
+    source: impl Stream<Item = Result<RecordBatch>> + Unpin,
+) -> Result<usize> {
+    let sql = format!("SELECT * FROM spans ORDER BY {}", list(&layout.by_run()));
+    let ours = ctx.sql(&sql).await?.execute_stream().await?;
+    let rows = compare(source, ours.map(|batch| Ok(batch?))).await?;
+    let (fields, order) = (list(&layout.summary), list(&layout.by_time()));
+    let sorted = |table| format!("SELECT {fields} FROM {table} ORDER BY {order}");
     let full = ctx.sql(&sorted("spans")).await?.execute_stream().await?;
     let small = ctx.sql(&sorted("summary")).await?.execute_stream().await?;
     let short = compare(full.map(|batch| Ok(batch?)), small.map(|batch| Ok(batch?))).await?;
@@ -118,6 +159,11 @@ pub async fn verify(ctx: &SessionContext, snapshot: &Snapshot) -> Result<usize> 
         "The summary has {short} rows, expected {rows}"
     );
     Ok(rows)
+}
+
+fn list(names: &[impl AsRef<str>]) -> String {
+    let names = names.iter().map(|name| format!("\"{}\"", name.as_ref()));
+    names.collect::<Vec<_>>().join(", ")
 }
 
 /// Compare two streams of rows whose batches can have different lengths.
