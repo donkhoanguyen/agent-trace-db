@@ -34,11 +34,13 @@ if __name__ == '__main__':
         start = time.monotonic()
         totals = create(server, layout, root / table)
         elapsed = time.monotonic() - start
-        _, content, files, _, size = server(sql('files.sql'), table=table).split()
+        pin, content, files, records, size = server(sql('files.sql'), table=table).split()
         if content != 'DATA':
             raise SystemExit(f'Unexpected {content} files in {table}')
+        if pin != snapshot(server, layout) or int(records) != args.rows:
+            raise SystemExit(f'Unexpected snapshot or row count in {table}')
         metadata = sum(p.stat().st_size for p in (root / table / 'metadata').iterdir())
         with (args.out / f'{table}.sha256').open('w') as f:
             f.writelines(checksums(root / table))
-        print(table, totals, snapshot(server, layout), files, size, metadata, f'{elapsed:.0f}',
+        print(table, totals, pin, files, size, metadata, f'{elapsed:.0f}',
               sep='\t', flush=True)

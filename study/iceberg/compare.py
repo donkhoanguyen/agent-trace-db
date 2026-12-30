@@ -25,6 +25,8 @@ if __name__ == '__main__':
     parser.add_argument('--traces', type=int, default=3, help='traces per size group')
     parser.add_argument('--repeats', type=int, default=5, help='rounds of each summary query')
     args = parser.parse_args()
+    if args.traces < 1 or args.repeats < 1:
+        parser.error('--traces and --repeats must be positive')
     if unknown := set(args.names) - set(known):
         parser.error(f'unknown queries: {" ".join(sorted(unknown))}')
     # run.py calls scripts/ch, so start this from the repository root.
