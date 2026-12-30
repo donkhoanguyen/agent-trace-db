@@ -8,6 +8,7 @@
     <user_files_path from_env="TRACEDB_INPUT"/>
     <listen_host>127.0.0.1</listen_host>
     <tcp_port>19090</tcp_port>
+    <http_port>19091</http_port>
     <max_server_memory_usage>12000000000</max_server_memory_usage>
     <profiles>
         <default>
