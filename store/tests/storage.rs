@@ -183,3 +183,21 @@ async fn missing_keys_and_finer_times_are_rejected() -> Result<()> {
     }
     Ok(())
 }
+
+#[tokio::test]
+async fn utc_times_keep_their_value_and_lose_only_the_zone() -> Result<()> {
+    let folder = tempdir()?;
+    let out = folder.path().join("store");
+    let step = steps(1, 1, 1).remove(0);
+    let micros = 1_769_612_280_123_456;
+    let time = TimestampMicrosecondArray::from(vec![micros]).with_timezone("UTC");
+    store(vec![with_column(&step, "start_time", Arc::new(time))], &out, true).await?;
+    let ctx = session();
+    add_store(&ctx, &out, "").await?;
+    for table in ["steps", "summary"] {
+        let batches = ctx.sql(&format!("SELECT start_time FROM {table}")).await?.collect().await?;
+        let expected = TimestampMicrosecondArray::from(vec![micros]);
+        assert_eq!(batches[0].column(0).as_ref(), &expected as &dyn Array);
+    }
+    Ok(())
+}

@@ -68,13 +68,15 @@ impl Manifest {
     }
 }
 
-/// Small pages let a reader open one run without decoding its neighbours.
+/// Small pages let a reader open one run without decoding its neighbours. Small
+/// row groups let a search for the newest matches stop early. On the full data,
+/// 16,384 rows gave shorter searches than 65,536 and files of almost the same size.
 fn properties() -> WriterPropertiesBuilder {
     let mut props = WriterProperties::builder()
         .set_compression(Compression::ZSTD(ZstdLevel::try_new(3).unwrap()))
         .set_write_batch_size(128)
         .set_data_page_row_count_limit(2048)
-        .set_max_row_group_row_count(Some(65_536))
+        .set_max_row_group_row_count(Some(16_384))
         .set_statistics_enabled(EnabledStatistics::Page);
     for name in LONG_TEXT.into_iter().chain(["text"]) {
         let column = ColumnPath::from(name);
