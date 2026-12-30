@@ -2,7 +2,7 @@
 
 This study counts repeated tool calls in Exgentic. It also finds common tool sequences and compares session outcomes. It does not prove that a call was wasted or that a sequence helps.
 
-We have tested the rules on made-up traces. We have not run them on Exgentic yet, so there are no findings here.
+[The full Exgentic results](../../results/workflows/README.md) show 27,160 repeats. We also tested the rules on made-up traces.
 
 ## Run it
 
@@ -25,14 +25,14 @@ Do these steps in order.
 
 ## What counts as a repeat?
 
-A repeat has the same tool and exactly the same arguments as an earlier call in the same trace. We compare it with the last matching call. We first sort each call into one of four kinds: read, check, change or unknown. A check runs tests. If a shell command is unclear, we call it unknown.
+A repeat has the same tool and exactly the same arguments as an earlier call in the same trace. We exclude calls without a tool name or arguments. We compare each repeat with the last matching call. We first sort each call into one of four kinds: read, check, change or unknown. A check runs tests. If a shell command is unclear, we call it unknown.
 
 | Category in `repeats.tsv` | What we saw | What it may mean |
 |---|---|---|
 | `possible_redundant` | A read or check returned the same result. We saw no change or unknown action in between. | A place to look for savings |
 | `verification_after_change` | The agent ran the same check after a change. | Usually good practice |
 | `may_be_required` | A retry after an error, a repeated change, a read after a change, or a new result | Often part of the task |
-| `cannot_judge` | An unknown action, overlapping calls or missing data | Not enough evidence |
+| `cannot_judge` | An unknown action, overlapping calls, a failed call or missing data | Not enough evidence |
 
 Each repeat gets one category. The `reason` column gives the exact rule. [prepare.sql](prepare.sql) lists the rules in order.
 
@@ -42,7 +42,7 @@ Each repeat gets one category. The `reason` column gives the exact rule. [prepar
 
 A sequence has two to four steps. We join back-to-back calls to the same tool into one step. We list the five most common sequences of each length in each benchmark. Look for one that appears with several models and has a clear purpose. That makes it a candidate for a reusable workflow. It is not a recommendation yet.
 
-`matched_difference_points` is a success rate difference in percentage points. It compares sessions in the same benchmark with the same agent program, model and rough number of calls. A blank means there was no match. Check `compared_with` and `compared_without` before you use it. Small numbers give weak evidence.
+`matched_difference_points` is a success rate difference in percentage points. It compares sessions in the same benchmark with the same agent program, model and rough number of calls. The report gives more weight to groups with more sessions on both sides. For group sizes a and b, the weight is a × b / (a + b). A `\N` means there was no match. Check `compared_with` and `compared_without` before you use it. Small numbers give weak evidence.
 
 ## What can go wrong?
 
