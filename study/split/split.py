@@ -1,6 +1,6 @@
 """Test one full table in run order plus one small table in time order.
 
-Run from the repo root: python3 -B study/split/split.py build|disk
+Run from the repo root: python3 -B study/split/split.py build|disk|bench
 """
 import argparse
 import os
@@ -10,7 +10,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from run import query as server_query
+from queries import LOOKUP, QUERIES, analytics, cohort
+from run import measure, query as server_query
 
 STEPS = 626278
 ORIGINALS = {'time': 'spans_time', 'trace': 'spans_trace'}
@@ -84,13 +85,31 @@ def disk(query):
         yield design, '+'.join(names), len(parts), reported, total, separate - total
 
 
+def cases(query):
+    """Use the Stage 1 lookups and time window. Add the small table to the window."""
+    sql = (QUERIES / 'full.sql').read_text()
+    for i, (key, count, bucket) in enumerate(cohort(query, 'spans_time', 'trace_id', 3)):
+        # Split lookups read spans_trace, so "trace" is also the split result.
+        yield 'full', bucket, i, int(count), {
+            label: (sql, dict(table=table, trace=key), LOOKUP)
+            for label, table in ORIGINALS.items()
+        }
+    for case, bucket, i, count, variants in analytics(5):
+        if case == 'window':
+            window, _, flags = variants['time']
+            yield case, bucket, i, count, variants | {
+                'split': (window, dict(table='split_time'), flags)}
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('step', choices=['build', 'disk'])
+    parser.add_argument('step', choices=['build', 'disk', 'bench'])
     step = parser.parse_args().step
     if step == 'build':
         print(f'All rows match. All {build(server_query)} window answers match.')
-    else:
+    elif step == 'disk':
         header = 'design', 'tables', 'parts', 'reported_bytes', 'unique_file_bytes', 'shared_file_bytes'
         for row in chain([header], disk(server_query)):
             print(*row, sep='\t')
+    else:
+        measure(cases(server_query))

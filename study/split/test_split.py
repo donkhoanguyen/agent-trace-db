@@ -60,6 +60,20 @@ class SplitTest(unittest.TestCase):
         self.steps = int(self.query('SELECT count() FROM tracedb.spans_time'))
         split.build(self.query, self.steps)
 
+    def test_answers_match(self):
+        seen = {'full': 0, 'window': 0}
+        for case, _, _, count, variants in split.cases(self.query):
+            answers = {self.query(sql, **params) for sql, params, _ in variants.values()}
+            self.assertEqual(len(answers), 1)
+            answer = answers.pop()
+            seen[case] += 1
+            if case == 'full':
+                self.assertEqual(len(answer.splitlines()), count)
+            else:
+                self.assertEqual(set(variants), {'time', 'trace', 'split'})
+                self.assertIn('edge\t2\t1\t5\n', answer)
+        self.assertEqual(seen, {'full': 15, 'window': 5})
+
     def test_check_finds_wrong_and_missing_steps(self):
         for change in ["UPDATE input_tokens = 6 WHERE operation = 'edge' AND span_id = '1'",
                        "DELETE WHERE operation = 'edge' AND span_id = '1'"]:
