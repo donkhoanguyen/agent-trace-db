@@ -4,7 +4,7 @@ pub mod split;
 
 use anyhow::{Context, Result, ensure};
 use datafusion::arrow::array::{
-    Array, ArrayRef, AsArray, Int64Builder, ListBuilder, StringArray, StringBuilder,
+    Array, ArrayBuilder, ArrayRef, AsArray, Int64Builder, ListBuilder, StringArray, StringBuilder,
     TimestampMicrosecondArray,
 };
 use datafusion::arrow::compute::{SortColumn, cast, concat_batches, lexsort_to_indices, take};
@@ -165,7 +165,7 @@ impl Pieces {
         self.text.append_value(piece);
         manifest.pieces += 1;
         manifest.piece_bytes += piece.len() as u64;
-        if self.text.values_slice().len() > 8 << 20 || self.numbers.len() == 8192 {
+        if self.text.values_slice().len() >= 8 << 20 || self.numbers.len() == 8192 {
             self.flush()?;
         }
         Ok(id)
@@ -186,6 +186,22 @@ impl Pieces {
         self.writer.close()?;
         Ok(())
     }
+}
+
+/// Refuse values that the store would change or could not put in order.
+fn check(batch: &RecordBatch) -> Result<()> {
+    for name in ["trace_id", "span_id", "start_time"] {
+        let column = batch.column_by_name(name).with_context(|| format!("No {name} column"))?;
+        ensure!(column.null_count() == 0, "{name} is missing in some steps");
+    }
+    for field in batch.schema().fields() {
+        ensure!(
+            !matches!(field.data_type(), DataType::Timestamp(TimeUnit::Nanosecond, _)),
+            "{} is finer than a microsecond",
+            field.name()
+        );
+    }
+    Ok(())
 }
 
 /// Write the store beside its final place, then rename it. A failed build
@@ -213,6 +229,7 @@ pub async fn build(
     let mut last: Option<(String, i64, String)> = None;
     while let Some(batch) = source.next().await {
         let batch = batch?;
+        check(&batch)?;
         let text = |name: &str| -> Result<StringArray> {
             let column = batch.column_by_name(name).context(name.to_owned())?;
             Ok(cast(column, &DataType::Utf8)?.as_string().clone())
