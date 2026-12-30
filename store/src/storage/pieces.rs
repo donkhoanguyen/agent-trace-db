@@ -13,6 +13,9 @@ use std::fs::File;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
+/// Decode this many pieces at a time, so one block of text stays below 2 GB.
+const READ_ROWS: usize = 8192;
+
 /// Every distinct message, in run order. Row N holds piece N.
 #[derive(Debug)]
 pub struct PieceFile {
@@ -30,6 +33,13 @@ impl PieceFile {
 
     /// Read only the pages that hold these pieces.
     pub fn read(&self, want: Range<i64>) -> Result<StringViewArray> {
+        let rows = self.metadata.metadata().file_metadata().num_rows();
+        if want.start < 0 || want.end > rows {
+            return internal_err!("Asked for pieces {want:?}, but the file has {rows}");
+        }
+        if want.is_empty() {
+            return Ok(StringViewArray::new_null(0));
+        }
         let (mut groups, mut select, mut first) = (Vec::new(), Vec::new(), 0);
         for (i, group) in self.metadata.metadata().row_groups().iter().enumerate() {
             let end = first + group.num_rows();
@@ -50,7 +60,7 @@ impl PieceFile {
             .with_projection(text)
             .with_row_groups(groups)
             .with_row_selection(RowSelection::from(select))
-            .with_batch_size((want.end - want.start) as usize)
+            .with_batch_size(READ_ROWS.min((want.end - want.start) as usize))
             .build()?;
         let parts = reader
             .map(|batch| Ok(cast(batch?.column(0), &DataType::Utf8View)?))

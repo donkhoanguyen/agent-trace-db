@@ -69,12 +69,14 @@ impl Manifest {
 }
 
 /// Small pages let a reader open one run without decoding its neighbours.
+/// On the full data, row groups of 16,384 rows gave faster searches than 65,536
+/// rows, and the files were almost the same size.
 fn properties() -> WriterPropertiesBuilder {
     let mut props = WriterProperties::builder()
         .set_compression(Compression::ZSTD(ZstdLevel::try_new(3).unwrap()))
         .set_write_batch_size(128)
         .set_data_page_row_count_limit(2048)
-        .set_max_row_group_row_count(Some(65_536))
+        .set_max_row_group_row_count(Some(16_384))
         .set_statistics_enabled(EnabledStatistics::Page);
     for name in LONG_TEXT.into_iter().chain(["text"]) {
         let column = ColumnPath::from(name);
@@ -165,7 +167,7 @@ impl Pieces {
         self.text.append_value(piece);
         manifest.pieces += 1;
         manifest.piece_bytes += piece.len() as u64;
-        if self.text.values_slice().len() > 8 << 20 || self.numbers.len() == 8192 {
+        if self.text.values_slice().len() >= 8 << 20 || self.numbers.len() == 8192 {
             self.flush()?;
         }
         Ok(id)
@@ -186,6 +188,22 @@ impl Pieces {
         self.writer.close()?;
         Ok(())
     }
+}
+
+/// Refuse values that the store would change or could not put in order.
+fn check(batch: &RecordBatch) -> Result<()> {
+    for name in ["trace_id", "span_id", "start_time"] {
+        let column = batch.column_by_name(name).with_context(|| format!("No {name} column"))?;
+        ensure!(column.null_count() == 0, "{name} is missing in some steps");
+    }
+    for field in batch.schema().fields() {
+        ensure!(
+            !matches!(field.data_type(), DataType::Timestamp(TimeUnit::Nanosecond, _)),
+            "{} is finer than a microsecond",
+            field.name()
+        );
+    }
+    Ok(())
 }
 
 /// Write the store beside its final place, then rename it. A failed build
@@ -213,6 +231,7 @@ pub async fn build(
     let mut last: Option<(String, i64, String)> = None;
     while let Some(batch) = source.next().await {
         let batch = batch?;
+        check(&batch)?;
         let text = |name: &str| -> Result<StringArray> {
             let column = batch.column_by_name(name).context(name.to_owned())?;
             Ok(cast(column, &DataType::Utf8)?.as_string().clone())
