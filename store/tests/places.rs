@@ -4,7 +4,7 @@ mod common;
 use anyhow::Result;
 use common::steps;
 use datafusion::arrow::array::*;
-use datafusion::arrow::datatypes::{DataType, Field, Schema};
+use datafusion::arrow::datatypes::{DataType, Field, Schema, TimestampMicrosecondType};
 use datafusion::prelude::SessionContext;
 use futures::StreamExt;
 use object_store::{ObjectStoreExt, memory::InMemory};
@@ -121,6 +121,37 @@ async fn a_data_set_without_times_keeps_every_field() -> Result<()> {
         text(&ctx, "SELECT run_id, step FROM summary").await?,
         "2\t1\n1\t1\n1\t9\n1\t10\n"
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn times_in_milliseconds_compare_equal_to_the_stored_microseconds() -> Result<()> {
+    let folder = tempfile::tempdir()?;
+    let out = folder.path().join("store");
+    let batch = &steps(1, 50, 10)[0];
+    let in_millis = |shift: i64| -> Result<RecordBatch> {
+        let schema = batch.schema();
+        let at = schema.index_of("end_time")?;
+        let old = batch.column(at).as_primitive::<TimestampMicrosecondType>();
+        let new: TimestampMillisecondArray = old.unary(|micros| micros / 1000 + shift);
+        let mut fields: Vec<_> = schema.fields().iter().cloned().collect();
+        fields[at] = Arc::new(Field::new("end_time", new.data_type().clone(), true));
+        let mut columns = batch.columns().to_vec();
+        columns[at] = Arc::new(new);
+        Ok(RecordBatch::try_new(
+            Arc::new(Schema::new(fields)),
+            columns,
+        )?)
+    };
+    store(&out, vec![in_millis(0)?], Layout::default()).await?;
+    let ctx = tables::session();
+    tables::add_store(&ctx, &out, "").await?;
+    let verify = async |shift| {
+        let source = futures::stream::iter([in_millis(shift)]);
+        tables::verify_rows(&ctx, &Layout::default(), source).await
+    };
+    assert_eq!(verify(0).await?, 50);
+    assert!(verify(1).await.is_err());
     Ok(())
 }
 

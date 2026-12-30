@@ -5,6 +5,7 @@
   python3 -B study/stage2.1/proof/prepare.py more   # five copies of the Exgentic steps in both programs
 """
 import json
+import shutil
 import subprocess
 import sys
 import time
@@ -48,13 +49,17 @@ def timed(name, action):
 def build(name, source, *flags):
     """Build a store and compare every field with the source."""
     store = lab.INPUT / f'stage21_proof_{name}'
-    if store.exists():
+    checked = lab.LAB / f'{name}.checked'
+    if checked.exists():
         return
+    # A store that failed its check is not worth keeping.
+    shutil.rmtree(store, ignore_errors=True)
     command = [lab.TRACESTORE, '--store', store]
     built = timed(f'build {name}', lambda: json.loads(
         subprocess.check_output([*command, 'build', '--from', source, *flags])))
     timed(f'verify {name}', lambda: subprocess.check_output(
         [*command, 'verify', '--from', source], text=True).strip())
+    checked.touch()
     return built
 
 

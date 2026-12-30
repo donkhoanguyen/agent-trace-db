@@ -2,7 +2,7 @@
 use anyhow::{Context, Result, bail, ensure};
 use datafusion::arrow::array::{Array, ArrayRef};
 use datafusion::arrow::compute::cast;
-use datafusion::arrow::datatypes::DataType;
+use datafusion::arrow::datatypes::{DataType, TimeUnit};
 use datafusion::arrow::record_batch::RecordBatch;
 use datafusion::catalog::TableProvider;
 use datafusion::common::{ParamValues, ScalarValue};
@@ -254,6 +254,11 @@ pub async fn compare(
 fn plain(column: &ArrayRef) -> Result<ArrayRef> {
     let kind = match column.data_type() {
         DataType::Utf8 | DataType::Utf8View | DataType::LargeUtf8 => DataType::LargeUtf8,
+        // The store turns seconds and milliseconds into microseconds.
+        DataType::Timestamp(TimeUnit::Second | TimeUnit::Millisecond, _) => {
+            let micros = cast(column, &DataType::Timestamp(TimeUnit::Microsecond, None))?;
+            return Ok(cast(&micros, &DataType::Int64)?);
+        }
         DataType::Timestamp(..) => DataType::Int64,
         _ => return Ok(column.clone()),
     };
