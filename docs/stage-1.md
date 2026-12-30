@@ -12,7 +12,7 @@ The surprise was how much the order changed the size of the text. On Exgentic, t
 
 A trace records what happened during an agent run. A step in that record is called a span. If an agent reads a file, edits it and runs a test, we might see three tool calls surrounded by several model calls. A session can contain more than one trace.
 
-Our [Rust command-line tool](../src/main.rs) loads Exgentic into ClickHouse. It can show the steps of a run, search messages and summarize cost and token use. Python and SQL handle the other two imports and the wider experiments. ClickHouse stores the data and runs the queries. We haven't built the DataFusion version yet.
+Our [Rust command-line tool](../src/main.rs) loads Exgentic into ClickHouse. It can show the steps of a run, search messages and summarize cost and token use. Python and SQL handle the other two imports and the wider experiments. ClickHouse stores the data and runs the queries. We built the DataFusion version later, in [Stage 2](stage-2.md).
 
 We used all 526 source files selected for these three collections. We kept the fields needed for each test. The units differ across collections.
 
@@ -137,7 +137,7 @@ The output could be a saved SQL query, a small result file and an HTML report ge
 
 [ClickHouse can also read Iceberg tables](https://clickhouse.com/docs/reference/engines/table-engines/integrations/iceberg). Iceberg gives us a way to describe a shared collection of data files. We could have ClickHouse and DataFusion read the same snapshot to compare how they execute a query. We'd separately compare the best complete storage design each can offer. Those experiments answer different questions.
 
-So far we tested ClickHouse's native MergeTree tables. Iceberg, DataFusion and SmithDB remain untested. We still haven't shown a reason to replace ClickHouse.
+This stage tested only ClickHouse's native MergeTree tables. We tested [Iceberg](../results/iceberg/README.md) and [DataFusion](stage-2.md) later. We still haven't shown a reason to replace ClickHouse, and SmithDB remains untested.
 
 ## How much confidence should we have?
 

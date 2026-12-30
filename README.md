@@ -2,15 +2,13 @@
 
 # TraceDB
 
-**TL;DR — Stage 1.5 results.** [27,160 of 254,992 tool calls repeated a request](results/workflows/README.md). Only 3,574 returned the same result from a read or check with no apparent change in between. We still need to test whether skipping any of them helps.
+**TL;DR: Stage 2 results.** We built our own trace store in Rust and [compared it with ClickHouse](results/stage2/README.md) on all 626,278 Exgentic steps. Every answer matched.
 
-On all 626,278 Exgentic steps, [Iceberg used 404 MB and ClickHouse's own table used about 1.05 GB before its word index](results/iceberg/README.md). Both grouped steps by run. ClickHouse opened a full run in 16.2 ms from Iceberg and 10.3 ms from its own table (medians over 15 runs on local disk).
+- **Size:** our store uses 363 MB. ClickHouse uses 1.31 GB, or 1.07 GB without its word index. Saving each repeated message once per run cut our own store by 19%. The rest of the gap comes from the file format and layout.
+- **Opening a run:** our store was faster on 8 of 15 runs, all with small answers. ClickHouse was faster on the other 7. Part of its lead on large answers comes from how each program sends them.
+- **Word search:** ClickHouse's word index is far faster. It took 13 ms for `error` and 7 ms for `walrus`. Our store took 606 and 3,336 ms.
 
-[Keeping a small second table for summaries](results/split/README.md) cut total storage from 3.88 GB to 1.31 GB. Separately, [storing repeated messages once per run](results/context/README.md) cut compressed inputs from 852 MB to 155 MB. We still need to time reads from that design and test updates. DataFusion and SmithDB remain untested.
-
-[Stage 1](results/full/README.md) tested ClickHouse on three complete data sets. Sorting AgentLogs by model cut one summary from 539.2 to 22.8 ms. Sorting by session made individual lookups faster. We timed 15 examples per data set.
-
-[Read the Stage 1 write-up](docs/stage-1.md) to see which questions we asked, why the results differed and how to tell repeated text from repeated work.
+We tested one machine, local files, warm caches and one query at a time. Next, we will search the saved messages directly and send large answers faster. We still need to test new data, S3 and several users. [Read the Stage 2 write-up](docs/stage-2.md).
 
 ## What can you do with TraceDB?
 
@@ -21,8 +19,16 @@ We call the record of a run a **trace**. Each recorded step, such as a model cal
 ## The three stages
 
 1. **Test ClickHouse (done).** We loaded three public data sets and tried different ways to store the same steps. We measured query time and disk use. The [first test](results/exgentic/README.md) looked at one run. The [second test](results/study/README.md) included runs with up to 1,214 steps. The [third test](results/swe/README.md) checked whether the speed gain held for coding agents. The [full test](results/full/README.md) used all 526 source files and checked where ClickHouse stored every run.
-2. **Build a trace database in Rust (planned).** Use the split ClickHouse tables as the comparison. Try our own storage design with Apache DataFusion, the part that runs SQL queries. Use the same data and queries. Report where each design wins on speed or disk use and check that the answers match.
+2. **Build a trace database in Rust (first version done).** Our store uses Apache DataFusion, a library that runs SQL. We compared it with the best ClickHouse design from Stage 1.5. The [write-up](docs/stage-2.md) explains the design and how to try it. The [results](results/stage2/README.md) show where each program wins.
 3. **Compare with SmithDB (optional).** If we can get access and run the same tests at a reasonable cost, publish the results alongside the other two. List any differences in hardware or test conditions.
+
+## Earlier results
+
+- [Stage 1](docs/stage-1.md) tested ClickHouse on three complete data sets. Sorting AgentLogs by model cut one summary from 539.2 to 22.8 ms. Sorting by session made individual lookups faster.
+- [Iceberg files](results/iceberg/README.md) used 404 MB. ClickHouse's own table used about 1.05 GB before its word index. ClickHouse opened a full run in 16.2 ms from Iceberg and 10.3 ms from its own table.
+- [A small second table for summaries](results/split/README.md) cut ClickHouse's total storage from 3.88 GB to 1.31 GB.
+- [Repeated messages](results/context/README.md): saving each one once per run cut the compressed inputs from 852 MB to 155 MB.
+- [Repeated tool calls](results/workflows/README.md): 27,160 of 254,992 calls repeated a request. Only 3,574 returned the same result from a read or check with no apparent change in between. We still need to test whether skipping any of them helps.
 
 ## Try 150 sessions
 
@@ -115,9 +121,13 @@ scripts/ch --param_run='tracedb-REPLACE_ME/' < sql/measurements.sql
 ## Tests
 
 ```sh
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
+cargo fmt --all --check
+cargo clippy --release --workspace --all-targets -- -D warnings
 cargo test
+cargo test --release -p tracestore
+# Compares ClickHouse and tracestore on made-up steps. Needs scripts/setup-clickhouse
+cargo build --release -p tracestore
+TRACESTORE="$PWD/target/release/tracestore" python3 -B study/stage2/test_stage2.py
 # Requires the server and a completed sample import
 cargo test -- --ignored --test-threads=1
 ```
