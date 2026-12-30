@@ -10,7 +10,7 @@ use datafusion::arrow::buffer::BooleanBuffer;
 use datafusion::arrow::compute::cast;
 use datafusion::arrow::datatypes::{DataType, Int64Type};
 use datafusion::common::stats::Precision;
-use datafusion::common::{DataFusionError, Result, internal_err};
+use datafusion::common::{DataFusionError, Result, exec_datafusion_err, internal_err};
 use datafusion::datasource::memory::DataSourceExec;
 use datafusion::datasource::physical_plan::parquet::{ParquetAccessPlan, RowGroupAccess};
 use datafusion::datasource::physical_plan::{FileGroup, FileScanConfig, FileScanConfigBuilder};
@@ -20,8 +20,9 @@ use datafusion::parquet::file::page_index::column_index::ColumnIndexMetaData;
 use datafusion::physical_plan::ExecutionPlan;
 use memchr::memmem::Finder;
 use std::collections::HashMap;
+use std::ops::Range;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::functions::{HAS_TOKEN, has_token, is_word};
@@ -77,6 +78,9 @@ pub struct Search {
     steps: StoredFile,
     pieces: Arc<PieceFile>,
     index: Option<Index>,
+    /// Filled when a search first needs the row group. All of them use about 8 MB for
+    /// the 13.2 million piece numbers of the Exgentic steps.
+    uses: Vec<OnceLock<Uses>>,
 }
 
 impl Search {
@@ -84,10 +88,12 @@ impl Search {
     pub fn open(part: &Path, pieces: Arc<PieceFile>) -> Result<Self> {
         let steps = StoredFile::open(&part.join("steps.parquet"))?;
         let index = Index::open(part, steps.rows(), pieces.file.rows())?;
+        let uses = steps.groups().map(|_| OnceLock::new()).collect();
         Ok(Self {
             steps,
             pieces,
             index,
+            uses,
         })
     }
 
@@ -131,63 +137,53 @@ impl Search {
 
     /// The steps whose input uses at least one of these pieces.
     fn steps_with(&self, pieces: &BooleanBuffer) -> Result<BooleanBuffer> {
-        let metadata = self.steps.metadata();
-        let columns = metadata.file_metadata().schema_descr().columns().iter();
-        let Some(column) = columns
-            .clone()
-            .position(|column| column.path().parts()[0] == PIECES)
-        else {
-            return internal_err!("The steps have no {PIECES} column");
-        };
-        let (Some(values), Some(places)) = (metadata.column_index(), metadata.offset_index())
-        else {
-            return internal_err!("The steps have no page index");
-        };
-        // A run's pieces sit together, so most pages cannot use a rare piece. Skip them.
-        let mut work = Vec::new();
-        for (i, group) in self.steps.groups().enumerate() {
-            let ColumnIndexMetaData::INT64(values) = &values[i][column] else {
-                return internal_err!("{PIECES} has no page statistics");
-            };
-            let pages = places[i][column].page_locations();
-            let starts = pages.iter().map(|page| page.first_row_index as usize);
-            let ends = starts.clone().skip(1).chain([group.len()]);
-            let wanted = starts.zip(ends).enumerate().filter(|(page, _)| {
-                let (Some(low), Some(high)) = (values.min_value(*page), values.max_value(*page))
-                else {
-                    return false;
-                };
-                let range = pieces.slice(*low as usize, (high - low) as usize + 1);
-                range.count_set_bits() > 0
-            });
-            let rows: Vec<_> = wanted.map(|(_, (start, end))| start..end).collect();
-            if !rows.is_empty() {
-                work.push((i, group, rows));
+        let count = Counts::new(pieces);
+        // A run's pieces sit together, so most groups cannot use a rare piece. Skip them.
+        let mut groups = Vec::new();
+        for (i, rows) in self.steps.groups().enumerate() {
+            let used = self.pieces_in(i)?;
+            if used.is_some_and(|used| count.any(used)) {
+                groups.push((i, rows));
             }
         }
-        let found = parallel(work.len(), |at| {
-            let (i, group, rows) = &work[at];
-            let select = RowSelection::from_consecutive_ranges(rows.iter().cloned(), group.len());
-            let mut numbers = rows.iter().cloned().flatten();
-            let mut found = Vec::new();
-            for batch in self
-                .steps
-                .read(&[PIECES], vec![*i], Some(select), 2048)?
-            {
-                let batch = batch?;
-                let lists = batch.column(0).as_list::<i32>();
-                let ids = lists.values().as_primitive::<Int64Type>().values();
-                for ends in lists.value_offsets().windows(2) {
-                    let row = group.start + numbers.next().expect("a row for each list");
-                    let ids = &ids[ends[0] as usize..ends[1] as usize];
-                    if ids.iter().any(|id| pieces.value(*id as usize)) {
-                        found.push(row);
-                    }
+        let found = parallel(groups.len(), |at| {
+            let (i, rows) = &groups[at];
+            let uses = match self.uses[*i].get() {
+                Some(uses) => uses,
+                None => {
+                    let uses = Uses::read(&self.steps, *i)?;
+                    self.uses[*i].get_or_init(|| uses)
                 }
-            }
-            Ok(found)
+            };
+            let steps = rows.clone().zip(uses.ends.windows(2));
+            let used = steps.filter(|(_, ends)| {
+                let ranges = &uses.ranges[ends[0] as usize..ends[1] as usize];
+                ranges.iter().any(|range| count.any(range.clone()))
+            });
+            Ok(used.map(|(row, _)| row).collect::<Vec<_>>())
         })?;
         Ok(bits(self.steps.rows(), found.into_iter().flatten()))
+    }
+
+    /// The smallest and largest piece that a row group uses, from its statistics.
+    fn pieces_in(&self, group: usize) -> Result<Option<Range<u32>>> {
+        let columns = self.steps.metadata().row_group(group).columns();
+        let column = columns
+            .iter()
+            .position(|column| column.column_path().parts()[0] == PIECES);
+        let pages = self.steps.metadata().column_index();
+        let (Some(column), Some(pages)) = (column, pages) else {
+            return internal_err!("The steps have no {PIECES} column with a page index");
+        };
+        let ColumnIndexMetaData::INT64(pages) = &pages[group][column] else {
+            return internal_err!("{PIECES} has no page statistics");
+        };
+        let low = pages.min_values_iter().flatten().min();
+        let high = pages.max_values_iter().flatten().max();
+        let (Some(low), Some(high)) = (low, high) else {
+            return Ok(None);
+        };
+        Ok(Some(small(*low)?..small(*high)? + 1))
     }
 
     /// Make a plan that reads steps read only these rows.
@@ -231,6 +227,73 @@ impl Search {
             .with_statistics(totals.clone())
             .build();
         Ok(DataSourceExec::from_data_source(config))
+    }
+}
+
+fn small(piece: i64) -> Result<u32> {
+    u32::try_from(piece).map_err(|_| exec_datafusion_err!("A part has too many pieces: {piece}"))
+}
+
+/// The pieces of each step in one row group. A step usually repeats the pieces of an
+/// earlier step and adds a few, so its numbers form a handful of ranges.
+#[derive(Debug)]
+struct Uses {
+    /// Step N owns the ranges from ends[N] to ends[N + 1].
+    ends: Vec<u32>,
+    ranges: Vec<Range<u32>>,
+}
+
+impl Uses {
+    fn read(steps: &StoredFile, group: usize) -> Result<Self> {
+        let (mut ends, mut ranges) = (vec![0], Vec::<Range<u32>>::new());
+        for batch in steps.read(&[PIECES], vec![group], None, 2048)? {
+            let batch = batch?;
+            let lists = batch.column(0).as_list::<i32>();
+            let ids = lists.values().as_primitive::<Int64Type>().values();
+            for bounds in lists.value_offsets().windows(2) {
+                let start = ranges.len();
+                for id in &ids[bounds[0] as usize..bounds[1] as usize] {
+                    let id = small(*id)?;
+                    match ranges[start..].last_mut() {
+                        Some(last) if last.end == id => last.end += 1,
+                        _ => ranges.push(id..id + 1),
+                    }
+                }
+                ends.push(ranges.len() as u32);
+            }
+        }
+        ranges.shrink_to_fit();
+        Ok(Self { ends, ranges })
+    }
+}
+
+/// Answers whether a range of bits has a set bit, at the same cost for any length.
+struct Counts {
+    /// For each 64 bits: how many bits are set before them, and the bits.
+    blocks: Vec<(u32, u64)>,
+}
+
+impl Counts {
+    fn new(bits: &BooleanBuffer) -> Self {
+        let mut before = 0;
+        let chunks = bits.bit_chunks();
+        let blocks = chunks.iter_padded().chain([0]).map(|block| {
+            let entry = (before, block);
+            before += block.count_ones();
+            entry
+        });
+        Self {
+            blocks: blocks.collect(),
+        }
+    }
+
+    fn before(&self, bit: u32) -> u32 {
+        let (before, block) = self.blocks[bit as usize / 64];
+        before + (block & ((1 << (bit % 64)) - 1)).count_ones()
+    }
+
+    fn any(&self, range: Range<u32>) -> bool {
+        self.before(range.end) > self.before(range.start)
     }
 }
 
@@ -285,4 +348,24 @@ fn parallel<T: Send>(jobs: usize, work: impl Fn(usize) -> Result<T> + Sync) -> R
     })?;
     done.sort_by_key(|(i, _)| *i);
     Ok(done.into_iter().map(|(_, value)| value).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn counts_find_a_set_bit_in_any_range() {
+        for length in [1, 63, 64, 65, 200] {
+            let set = [0, 5, 62, 63, 64, 130, 199];
+            let set: Vec<_> = set.into_iter().filter(|i| *i < length).collect();
+            let counts = Counts::new(&bits(length, set.iter().copied()));
+            for start in 0..=length {
+                for end in start..=length {
+                    let expected = set.iter().any(|i| (start..end).contains(i));
+                    assert_eq!(counts.any(start as u32..end as u32), expected);
+                }
+            }
+        }
+    }
 }

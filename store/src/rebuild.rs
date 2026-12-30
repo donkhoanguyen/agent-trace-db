@@ -21,7 +21,7 @@ use datafusion::physical_plan::stream::RecordBatchStreamAdapter;
 use datafusion::physical_plan::{
     DisplayAs, DisplayFormatType, ExecutionPlan, ExecutionPlanProperties, PlanProperties,
 };
-use futures::{StreamExt, TryStreamExt};
+use futures::{Stream, StreamExt, TryStreamExt, stream::BoxStream};
 use std::fmt;
 use std::ops::Range;
 use std::sync::Arc;
@@ -29,6 +29,7 @@ use std::sync::Arc;
 use crate::search::{Search, Words};
 use crate::storage::pieces::PieceFile;
 use crate::storage::{INPUT, PIECES};
+use crate::tsv;
 
 /// Give one thread about this much input text to join.
 const JOB_BYTES: usize = 4 << 20;
@@ -85,6 +86,7 @@ struct Work {
     batch: RecordBatch,
     row: usize,
     loaded: Option<Arc<Loaded>>,
+    prepare: fn(StringViewArray) -> StringViewArray,
 }
 
 /// Steps next to each other, with all the pieces that they need.
@@ -109,7 +111,7 @@ impl Work {
                     let range = plan_read(&lists, self.row).expect("this input has pieces");
                     self.loaded = Some(Arc::new(Loaded {
                         first: range.start,
-                        text: pieces.read(range)?,
+                        text: (self.prepare)(pieces.read(range)?),
                     }));
                 }
                 let loaded = self.loaded.as_ref().expect("just read");
@@ -131,6 +133,25 @@ impl Work {
 }
 
 impl Job {
+    /// Write the steps as text. The pieces are already escaped.
+    fn write(self, column: usize) -> Result<Vec<u8>> {
+        let lists = self.steps.column(column).as_list::<i32>();
+        let ids = lists.values().as_primitive::<Int64Type>().values();
+        let ends = lists.value_offsets();
+        let input = |row: usize, out: &mut Vec<u8>| {
+            if let Some(loaded) = &self.pieces {
+                let ids = &ids[ends[row] as usize..ends[row + 1] as usize];
+                for at in loaded.places(ids) {
+                    out.extend_from_slice(loaded.text.value(at).as_bytes());
+                }
+            }
+        };
+        let mut out = Vec::with_capacity(self.bytes + tsv::size(&self.steps));
+        tsv::write_joined(&self.steps, (column, input), &mut out)
+            .map_err(|e| DataFusionError::External(e.into()))?;
+        Ok(out)
+    }
+
     /// Join the pieces of each input.
     fn build(self, column: usize, schema: SchemaRef) -> Result<RecordBatch> {
         let lists = self.steps.column(column).as_list::<i32>();
@@ -269,18 +290,45 @@ impl ExecutionPlan for RebuildExec {
         partition: usize,
         context: Arc<TaskContext>,
     ) -> Result<SendableRecordBatchStream> {
-        let steps = self.steps.execute(partition, context)?;
-        let (pieces, column, schema) = (self.pieces.clone(), self.column, self.schema());
+        let (column, schema) = (self.column, self.schema());
         let rows = MetricBuilder::new(&self.metrics).output_rows(partition);
         let time = MetricBuilder::new(&self.metrics).elapsed_compute(partition);
         let output = schema.clone();
-        let (read_time, build_time) = (time.clone(), time);
+        let jobs = self.jobs(partition, context, |text| text)?;
+        let built = jobs.map_ok(move |job| {
+            let (schema, rows, time) = (schema.clone(), rows.clone(), time.clone());
+            blocking(move || {
+                let _timer = time.timer();
+                let batch = job.build(column, schema)?;
+                rows.add(batch.num_rows());
+                Ok(batch)
+            })
+        });
+        // The jobs finish in any order, but the batches leave in the order of the steps.
+        let stream = built.try_buffered(JOBS).boxed();
+        Ok(Box::pin(RecordBatchStreamAdapter::new(output, stream)))
+    }
+}
+
+impl RebuildExec {
+    /// Read the steps and their pieces, and cut the work into jobs. `prepare` changes
+    /// each piece once, before many inputs use it.
+    fn jobs(
+        &self,
+        partition: usize,
+        context: Arc<TaskContext>,
+        prepare: fn(StringViewArray) -> StringViewArray,
+    ) -> Result<impl Stream<Item = Result<Job>> + Send + use<>> {
+        let steps = self.steps.execute(partition, context)?;
+        let (pieces, column) = (self.pieces.clone(), self.column);
+        let time = MetricBuilder::new(&self.metrics).elapsed_compute(partition);
         let jobs = steps.map_ok(move |batch| {
-            let (pieces, time) = (pieces.clone(), read_time.clone());
+            let (pieces, time) = (pieces.clone(), time.clone());
             let work = Work {
                 batch,
                 row: 0,
                 loaded: None,
+                prepare,
             };
             futures::stream::try_unfold(work, move |mut work| {
                 let (pieces, time) = (pieces.clone(), time.clone());
@@ -296,18 +344,35 @@ impl ExecutionPlan for RebuildExec {
                 }
             })
         });
-        let built = jobs.try_flatten().map_ok(move |job| {
-            let (schema, rows, time) = (schema.clone(), rows.clone(), build_time.clone());
-            blocking(move || {
-                let _timer = time.timer();
-                let batch = job.build(column, schema)?;
-                rows.add(batch.num_rows());
-                Ok(batch)
-            })
-        });
-        // The jobs finish in any order, but the batches leave in the order of the steps.
-        let stream = built.try_buffered(JOBS).boxed();
-        Ok(Box::pin(RecordBatchStreamAdapter::new(output, stream)))
+        Ok(jobs.try_flatten())
+    }
+
+    /// The same rows as `execute`, as tab-separated text. An answer repeats its pieces
+    /// many times. This escapes each piece once and never joins an input in memory.
+    fn lines(&self, context: Arc<TaskContext>) -> Result<Lines> {
+        let column = self.column;
+        let written = self
+            .jobs(0, context, tsv::escape)?
+            .map_ok(move |job| async move {
+                let rows = job.steps.num_rows();
+                let write = move || job.write(column).map(|text| (rows, text));
+                blocking(write).await
+            });
+        Ok(written.try_buffered(JOBS).boxed())
+    }
+}
+
+/// A row count and the text of those rows, in the order of the answer.
+pub type Lines = BoxStream<'static, Result<(usize, Vec<u8>)>>;
+
+/// Write the answer straight from the pieces. None if the plan changes the joined
+/// inputs or never asks for them.
+pub fn lines(plan: &Arc<dyn ExecutionPlan>, context: Arc<TaskContext>) -> Result<Option<Lines>> {
+    match plan.downcast_ref::<RebuildExec>() {
+        Some(rebuild) if plan.output_partitioning().partition_count() == 1 => {
+            rebuild.lines(context).map(Some)
+        }
+        _ => Ok(None),
     }
 }
 

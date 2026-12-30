@@ -5,18 +5,18 @@
 //! the answer. One JSON line with the row count or an error follows. The format `null`
 //! runs the whole query but sends no rows, like ClickHouse's `FORMAT Null`.
 use anyhow::{Result, bail};
-use datafusion::arrow::array::{Array, ArrayRef, AsArray};
-use datafusion::arrow::datatypes::DataType;
 use datafusion::arrow::record_batch::RecordBatch;
 use datafusion::common::ScalarValue;
+use datafusion::physical_plan::execute_stream;
 use datafusion::prelude::SessionContext;
 use futures::{StreamExt, TryStreamExt, stream::BoxStream};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io::{BufRead, Write};
+use std::sync::Arc;
 
-use crate::{tables, tsv};
+use crate::{rebuild, tables, tsv};
 
 /// Write this many chunks at once.
 const AHEAD: usize = 4;
@@ -86,11 +86,16 @@ pub async fn chunks(
     }
     let frame = tables::query(ctx, &request.sql, &params).await?;
     let silent = request.format == Format::Null;
-    let batches = frame.execute_stream().await?.map_err(anyhow::Error::from);
+    let context = Arc::new(frame.task_ctx());
+    let plan = frame.create_physical_plan().await?;
+    if !silent && let Some(lines) = rebuild::lines(&plan, context.clone())? {
+        return Ok(lines.map_err(Into::into).boxed());
+    }
+    let batches = execute_stream(plan, context)?.map_err(anyhow::Error::from);
     let parts = batches.map_ok(|batch| futures::stream::iter(cut(batch).map(Ok)));
     let written = parts.try_flatten().map(move |part: Result<RecordBatch>| async move {
         let part = part?;
-        let (rows, bytes) = (part.num_rows(), size(&part));
+        let (rows, bytes) = (part.num_rows(), tsv::size(&part));
         let write = move || {
             let mut text = Vec::with_capacity(bytes);
             tsv::write_rows(&part, &mut text).map(|()| (rows, text))
@@ -106,27 +111,10 @@ pub async fn chunks(
     Ok(written.buffered(AHEAD).boxed())
 }
 
-/// About how many bytes of text these rows hold.
-fn size(batch: &RecordBatch) -> usize {
-    let column = |column: &ArrayRef| match column.data_type() {
-        DataType::Utf8 => {
-            let ends = column.as_string::<i32>().value_offsets();
-            (ends[ends.len() - 1] - ends[0]) as usize
-        }
-        // The low 32 bits of a view hold the length of its text.
-        DataType::Utf8View => {
-            let views = column.as_string_view().views().iter();
-            views.map(|view| *view as u32 as usize).sum()
-        }
-        _ => 8 * column.len(),
-    };
-    batch.columns().iter().map(column).sum()
-}
-
 /// Cut a large batch, so several threads can write it.
 fn cut(batch: RecordBatch) -> impl Iterator<Item = RecordBatch> {
     let rows = batch.num_rows();
-    let parts = (size(&batch) / CHUNK).clamp(1, rows.max(1));
+    let parts = (tsv::size(&batch) / CHUNK).clamp(1, rows.max(1));
     let step = rows.div_ceil(parts).max(1);
     let starts = (0..rows.max(1)).step_by(step);
     starts.map(move |start| batch.slice(start, step.min(rows - start)))
