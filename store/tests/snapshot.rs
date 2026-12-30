@@ -272,3 +272,37 @@ async fn commands_work_from_build_to_search() -> Result<()> {
     assert!(String::from_utf8_lossy(&bad.stderr).contains("one word"));
     Ok(())
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn append_an_overlapping_iceberg_snapshot_and_retry() -> Result<()> {
+    use futures::StreamExt;
+    use tracestore::write::{Source, append};
+
+    let folder = tempdir()?;
+    let metadata = iceberg_table(folder.path()).await?;
+    let out = folder.path().join("store");
+    let snapshot = Snapshot::open(&metadata).await?;
+    let first = build(
+        snapshot.rows().await?.take(1),
+        &out,
+        Manifest {
+            shared_messages: true,
+            ..Default::default()
+        },
+    )
+    .await?;
+    let source = Source::open(&[metadata]).await?;
+    let done = append(&out, &source).await?;
+    assert_eq!(done.repeated, first.rows as usize);
+    assert_eq!(done.added + done.repeated, RUNS * STEPS);
+    assert_eq!(done.parts, 2);
+    let retry = append(&out, &source).await?;
+    assert_eq!(
+        (retry.added, retry.repeated, retry.parts),
+        (0, RUNS * STEPS, 2)
+    );
+    let ctx = session();
+    add_store(&ctx, &out, "").await?;
+    assert_eq!(verify(&ctx, snapshot.rows().await?).await?, RUNS * STEPS);
+    Ok(())
+}

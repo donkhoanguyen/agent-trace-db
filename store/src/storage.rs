@@ -270,6 +270,7 @@ pub async fn build_rows(
     let mut steps: Option<ArrowWriter<File>> = None;
     let mut small = Vec::new();
     let mut last: Option<(String, i64, String)> = None;
+    let mut seen = std::collections::HashSet::new();
     while let Some(batch) = source.next().await {
         let Rows { batch, texts } = batch?;
         ensure!(
@@ -310,11 +311,16 @@ pub async fn build_rows(
             }
             last = Some((run.into(), start.value(row), spans.value(row).into()));
             if new_run {
+                seen.clear();
                 manifest.runs += 1;
                 if let Some(pieces) = &mut pieces {
                     pieces.run.clear();
                 }
             }
+            ensure!(
+                seen.insert(spans.value(row).to_owned()),
+                "Repeated span_id in run {run}"
+            );
             match &inputs {
                 Inputs::Whole(inputs) if inputs.is_valid(row) => {
                     let input = inputs.value(row);

@@ -332,6 +332,13 @@ async fn a_merge_can_leave_large_parts_alone() -> Result<()> {
     let large = size("steps.parquet") + size("pieces.parquet") + size("summary.parquet");
     let done = compact(&out, Some(large)).await?;
     assert_eq!((done.merged, done.parts), (3, 2));
+    holds(&out, 23).await?;
+    fs::create_dir(out.join("notes"))?;
+    fs::write(out.join("notes/run"), "keep")?;
+    fs::write(out.join("source.parquet"), "keep")?;
+    compact(&out, None).await?;
+    assert_eq!(fs::read(out.join("source.parquet"))?, b"keep");
+    assert_eq!(fs::read(out.join("notes/run"))?, b"keep");
     holds(&out, 23).await
 }
 
