@@ -114,6 +114,9 @@ def setUpModule():
     # 80 runs, so that every size group keeps some after it gives up the ten largest.
     client(ROWS.replace("leftPad(toString(t), 4, '0')", "leftPad(toString(t + 40), 4, '0')"),
            table='spans_trace')
+    # Fewer matches than the limit of 20.
+    client(ROWS.replace("leftPad(toString(t), 4, '0')", "leftPad(toString(t + 80), 4, '0')")
+           .replace("'an error here'", "'a walrus here'") + ' WHERE t = 7', table='spans_trace')
     client('OPTIMIZE TABLE tracedb.spans_trace FINAL')
     for statement in (ROOT / 'study/split/schema.sql').read_text().split(';'):
         if statement.strip():
@@ -125,7 +128,7 @@ def setUpModule():
     write_store(client, 'made_up')
     pin = json.loads((DATA / 'input/iceberg/iceberg_trace/metadata/v2.metadata.json').read_text())
     (DATA / 'input/made_up/store.json').write_text(json.dumps(
-        dict(snapshot=pin['current-snapshot-id'], rows=4000, shared_messages=True)))
+        dict(snapshot=pin['current-snapshot-id'], rows=4050, shared_messages=True)))
 
 
 class ClickHouseClient(unittest.TestCase):
@@ -267,7 +270,7 @@ class Check(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         snapshot = json.loads(self.metadata.read_text())['current-snapshot-id']
-        manifest = dict(snapshot=snapshot, rows=4000, shared_messages=True) | changes
+        manifest = dict(snapshot=snapshot, rows=4050, shared_messages=True) | changes
         (Path(folder.name) / 'store.json').write_text(json.dumps(manifest))
         return Path(folder.name)
 
@@ -326,6 +329,10 @@ class EndToEnd(unittest.TestCase):
         self.assertNotIn('clickhouse_store', {r['design'] for r in found if r['question'] == 'token'})
         self.assertEqual({r['rows'] for r in found if r['question'] == 'full'}, {'50'})
         self.assertEqual(len({r['item'] for r in found if r['question'] == 'window'}), 16)
+        # A full page of 20 lets a program stop early. The rare word must not fill it.
+        self.assertEqual({r['rows'] for r in found if r['question'] == 'token'}, {'20'})
+        self.assertTrue(all(0 < int(r['rows']) < 20 for r in found if r['question'] == 'rare'))
+        self.assertIn('rare', {r['question'] for r in found})
         self.assertTrue(rows((out / 'summary.tsv').read_text()))
         self.assertTrue(rows((out / 'sizes.tsv').read_text()))
         environment = json.loads((out / 'environment.json').read_text())
