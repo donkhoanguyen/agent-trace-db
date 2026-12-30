@@ -35,14 +35,19 @@ PARAMS = {
     'stats': dict(op='chat', limit=20),
     'sessions': dict(limit=20),
     'token': dict(text='error', limit=20),
+    # Only 12 steps contain this word. The list never fills, so nobody can stop early.
+    'rare': dict(text='walrus', limit=20),
 }
+# Both word searches use the same SQL.
+FILES = {'rare': 'token'}
+SEARCHES = ('token', 'rare')
 
 
 def clickhouse(name, table, store):
     if name == 'full' and 'steps.parquet' in table:
         sql = REBUILD.replace('{pieces}', "file('{store}/pieces.parquet')").replace('{table}', table)
     else:
-        sql = WINDOW if name == 'window' else (CLICKHOUSE / f'{name}.sql').read_text()
+        sql = WINDOW if name == 'window' else (CLICKHOUSE / f'{FILES.get(name, name)}.sql').read_text()
         sql = sql.replace('tracedb.{table:Identifier}', '{table}').replace('{table:Identifier}', '{table}')
         if table != 'spans_trace':
             # Only spans_trace defines payload.
@@ -52,7 +57,7 @@ def clickhouse(name, table, store):
 
 
 def datafusion(name, table):
-    sql = (OURS / f'{name}.sql').read_text()
+    sql = (OURS / f'{FILES.get(name, name)}.sql').read_text()
     return sql.replace('{table}', table).replace('{dimension}', 'model')
 
 
@@ -65,12 +70,12 @@ def variants(name, store, pin, designs=DESIGNS):
         if engine == 'datafusion':
             out[design] = engine, datafusion(name, table), {}
             continue
-        if name == 'token' and design == 'clickhouse_store':
+        if name in SEARCHES and design == 'clickhouse_store':
             # The messages sit in another file. We wrote no ClickHouse search for that.
             continue
         # Name the snapshot, so both engines read the same Iceberg files.
         settings = {'iceberg_snapshot_id': pin} if table == 'iceberg_trace' else {}
         out[design] = engine, clickhouse(name, table, store), settings
-        if name == 'token' and design == 'clickhouse_split':
+        if name in SEARCHES and design == 'clickhouse_split':
             out['clickhouse_split_no_index'] = engine, out[design][1], NO_INDEX
     return out

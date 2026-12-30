@@ -36,9 +36,25 @@ class ClickHouse:
     def __init__(self, port=19091):
         self.http = http.client.HTTPConnection('127.0.0.1', port, timeout=600)
 
+    def connect(self):
+        """Make sure that the connection is open before the clock starts.
+
+        ClickHouse closes it after 30 idle seconds. Another design can take that long.
+        """
+        for last in (False, True):
+            try:
+                self.http.request('GET', '/ping')
+                self.http.getresponse().read()
+                return
+            except ConnectionError:
+                self.http.close()
+                if last:
+                    raise
+
     def send(self, sql, params, text=True, **settings):
         query = SETTINGS | settings | {f'param_{k}': v for k, v in params.items()}
         query['default_format'] = 'TabSeparated' if text else 'Null'
+        self.connect()
         try:
             start = time.perf_counter()
             self.http.request('POST', '/?' + urllib.parse.urlencode(query), sql.encode())

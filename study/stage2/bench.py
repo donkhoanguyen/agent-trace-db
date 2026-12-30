@@ -11,14 +11,14 @@ from pathlib import Path
 
 import check
 import summary
-from cases import DESIGNS, PARAMS, ROOT, variants
+from cases import DESIGNS, PARAMS, ROOT, SEARCHES, variants
 from engines import ClickHouse, Tracestore
 
 sys.path.insert(0, str(ROOT / 'study/split'))
 from intervals import PICK  # noqa: E402
 from queries import cohort  # noqa: E402
 
-QUESTIONS = ['full', 'trace', 'window', 'stats', 'sessions', 'token']
+QUESTIONS = ['full', 'trace', 'window', 'stats', 'sessions', 'token', 'rare']
 FIELDS = ['question', 'design', 'item', 'bucket', 'rows', 'repeat', 'output', 'ms', 'answer_bytes']
 
 
@@ -35,8 +35,8 @@ def items(name, query, size, rounds):
             times = [query("SELECT toDateTime({t:UInt32}, 'UTC')", t=t).strip() for t in (start, start + 300)]
             yield 'interval' if i else 'original', None, dict(zip(['start', 'end'], times))
     else:
-        # The word search reads all the text and takes seconds. One round is enough.
-        for _ in range(1 if name == 'token' else rounds):
+        # A word search can read all the text and take seconds. One round is enough.
+        for _ in range(1 if name in SEARCHES else rounds):
             yield 'all', None, PARAMS[name]
 
 

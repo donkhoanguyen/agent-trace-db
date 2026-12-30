@@ -1,0 +1,5 @@
+design	peak_memory_bytes
+datafusion_store	850853888
+datafusion_whole	1776422912
+datafusion_iceberg_files	1617321984
+datafusion_iceberg	3824676864
