@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# All 12 files from Nebius SWE-agent trajectories (CC BY 4.0).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+rev=68195a1450865274106246d0d0296a1d6807b88e
+url="https://huggingface.co/datasets/nebius/SWE-agent-trajectories/resolve/$rev/data"
+mkdir -p .local/input/swe
+while read -r sha name; do
+    file=".local/input/swe/$name"
+    if [[ ! -f "$file" ]] || ! echo "$sha  $file" | sha256sum --check --status; then
+        curl -fsSL --retry 5 "$url/$name" -o "$file.part"
+        echo "$sha  $file.part" | sha256sum --check --status
+        mv "$file.part" "$file"
+    fi
+done < datasets/swe-full.sha256
+# Each file starts its row numbers at zero. Include the filename in the run ID.
+sed -e 's/tracedb\.swe_/tracedb.full_swe_/g' \
+    -e 's/cityHash64(_row_number)/cityHash64(_file, _row_number)/' \
+    -e 's|swe.parquet|swe/train-*-of-00012.parquet|' study/swe.sql | scripts/ch --max_threads=2
+for table in full_swe_run full_swe_model; do
+    scripts/ch -q "OPTIMIZE TABLE tracedb.$table FINAL"
+    scripts/ch -q "SELECT throwIf(uniqExact(run_id) != 80036 OR
+        uniqExact((run_id,step)) != count() OR count() !=
+        (SELECT sum(length(trajectory)) FROM file('swe/train-*-of-00012.parquet', Parquet)),
+        'Unexpected runs or messages'), count() FROM tracedb.$table"
+done
