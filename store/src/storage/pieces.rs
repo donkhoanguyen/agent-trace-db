@@ -33,9 +33,17 @@ impl PieceFile {
         })
     }
 
+    pub fn len(&self) -> i64 {
+        self.metadata.metadata().file_metadata().num_rows()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
     /// Read only the pages that hold these pieces.
     pub fn read(&self, want: Range<i64>) -> Result<StringViewArray> {
-        let rows = self.metadata.metadata().file_metadata().num_rows();
+        let rows = self.len();
         if want.start < 0 || want.end > rows {
             return internal_err!("Asked for pieces {want:?}, but the file has {rows}");
         }
