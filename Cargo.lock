@@ -4382,6 +4382,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "axum",
+ "bytes",
  "clap",
  "datafusion",
  "futures",

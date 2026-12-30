@@ -9,6 +9,7 @@ description = "Store repeated conversation messages once per run and query them 
 anyhow = "1"
 async-trait = "0.1"
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+bytes = "1"
 clap = { version = "4", features = ["derive"] }
 datafusion = { version = "54.2", default-features = false, features = ["parquet", "sql", "datetime_expressions", "nested_expressions", "string_expressions", "unicode_expressions"] }
 futures = "0.3"

@@ -68,6 +68,9 @@ async fn a_store_behind_an_object_store_gives_the_same_answers() -> Result<()> {
         assert!(!expected.is_empty());
         assert_eq!(expected, text(&far, sql).await?, "{sql}");
     }
+    // The whole path is read-only, also for DataFusion's own COPY.
+    let copy = "COPY (SELECT 1 AS x) TO 's3://bucket/some/prefix/x.parquet' STORED AS PARQUET";
+    assert!(text(&far, copy).await.is_err());
     Ok(())
 }
 

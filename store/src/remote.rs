@@ -4,11 +4,21 @@
 //! `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` and, for another service, `AWS_ENDPOINT_URL`.
 //! A store on S3 is read-only. Readers fetch byte ranges, never whole data files.
 use anyhow::{Context, Result, ensure};
+use async_trait::async_trait;
+use bytes::Bytes;
 use datafusion::prelude::SessionContext;
+use futures::{StreamExt, stream::BoxStream};
 use object_store::aws::AmazonS3Builder;
-use object_store::{ObjectStore, ObjectStoreExt, path::Path as Key};
+use object_store::path::Path as Key;
+use object_store::{
+    CopyOptions, GetOptions, GetResult, GetResultPayload, ListResult, MultipartUpload, ObjectMeta,
+    ObjectStore, ObjectStoreExt, PutMultipartOptions, PutOptions, PutPayload, PutResult,
+};
+use std::collections::HashMap;
+use std::fmt;
+use std::ops::Range;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use url::Url;
 
 use crate::storage::pieces::PieceFile;
@@ -50,7 +60,10 @@ impl Place {
         Ok(Self::Remote {
             bucket,
             prefix,
-            client,
+            client: Arc::new(Fixed {
+                inner: client,
+                known: Mutex::default(),
+            }),
         })
     }
 
@@ -103,4 +116,95 @@ impl Place {
 fn under(prefix: &Key, name: &str) -> Key {
     name.split('/')
         .fold(prefix.clone(), |key, part| key.join(part))
+}
+
+/// Files on S3 never change while we read them. Ask for each file's size once, because
+/// every question costs a round trip. Refuse every write.
+#[derive(Debug)]
+struct Fixed {
+    inner: Arc<dyn ObjectStore>,
+    known: Mutex<HashMap<Key, ObjectMeta>>,
+}
+
+impl fmt::Display for Fixed {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "read-only {}", self.inner)
+    }
+}
+
+fn read_only<T>() -> object_store::Result<T> {
+    Err(object_store::Error::NotSupported {
+        source: "A store on S3 is read-only".into(),
+    })
+}
+
+#[async_trait]
+impl ObjectStore for Fixed {
+    async fn get_opts(&self, key: &Key, options: GetOptions) -> object_store::Result<GetResult> {
+        // A plain question about the file, with no version or condition.
+        let plain = GetOptions::new().with_head(true);
+        if options.head && options.range.is_none() && options.version == plain.version {
+            let known = self.known.lock().expect("no panic here").get(key).cloned();
+            let meta = match known {
+                Some(meta) => meta,
+                None => {
+                    let meta = self.inner.get_opts(key, options).await?.meta;
+                    let mut known = self.known.lock().expect("no panic here");
+                    known.insert(key.clone(), meta.clone());
+                    meta
+                }
+            };
+            return Ok(GetResult {
+                payload: GetResultPayload::Stream(futures::stream::empty().boxed()),
+                range: 0..meta.size,
+                meta,
+                attributes: Default::default(),
+            });
+        }
+        self.inner.get_opts(key, options).await
+    }
+
+    async fn get_ranges(
+        &self,
+        key: &Key,
+        ranges: &[Range<u64>],
+    ) -> object_store::Result<Vec<Bytes>> {
+        self.inner.get_ranges(key, ranges).await
+    }
+
+    fn list(&self, prefix: Option<&Key>) -> BoxStream<'static, object_store::Result<ObjectMeta>> {
+        self.inner.list(prefix)
+    }
+
+    async fn list_with_delimiter(&self, prefix: Option<&Key>) -> object_store::Result<ListResult> {
+        self.inner.list_with_delimiter(prefix).await
+    }
+
+    async fn put_opts(
+        &self,
+        _: &Key,
+        _: PutPayload,
+        _: PutOptions,
+    ) -> object_store::Result<PutResult> {
+        read_only()
+    }
+
+    async fn put_multipart_opts(
+        &self,
+        _: &Key,
+        _: PutMultipartOptions,
+    ) -> object_store::Result<Box<dyn MultipartUpload>> {
+        read_only()
+    }
+
+    fn delete_stream(
+        &self,
+        _: BoxStream<'static, object_store::Result<Key>>,
+    ) -> BoxStream<'static, object_store::Result<Key>> {
+        futures::stream::once(async { read_only() }).boxed()
+    }
+
+    async fn copy_opts(&self, _: &Key, _: &Key, _: CopyOptions) -> object_store::Result<()> {
+        read_only()
+    }
 }
