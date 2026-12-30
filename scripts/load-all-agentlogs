@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""Load all public AgentLogs events. Keep the 32 sample files for the smaller test."""
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import hashlib
+import os
+import shutil
+import subprocess
+
+os.chdir(Path(__file__).resolve().parents[1])
+root = Path('.local/input/agentlogs')
+root.mkdir(parents=True, exist_ok=True)
+rev = '25549ec57745fdf174620c1e75d7fd02d9c4dc22'
+url = f'https://huggingface.co/datasets/risenlab/agentlogs/resolve/{rev}/agent_session_logs'
+files = [line.split() for line in Path('datasets/agentlogs-full.sha256').read_text().splitlines()]
+if len(files) != 505 or any(n != f'part_{i:05}_of_00505.parquet' for i, (_, n) in enumerate(files)):
+    raise ValueError('Incomplete AgentLogs manifest')
+
+
+def query(sql, *flags):
+    return subprocess.check_output(['scripts/ch', '-q', sql, *flags], text=True).strip()
+
+
+def fetch(item):
+    sha, name = item
+    path = root / name
+    new = not path.exists()
+    temp = path.with_suffix('.part') if new else path
+    if new:
+        subprocess.run(['curl', '-fsSL', '--retry', '5', '--max-time', '300',
+                        f'{url}/{name}', '-o', temp], check=True)
+    with temp.open('rb') as f:
+        if hashlib.file_digest(f, 'sha256').hexdigest() != sha:
+            raise ValueError(name)
+    if new:
+        temp.rename(path)
+    return path, new
+
+
+# Keep the previous study intact. The running count lets a stopped load resume
+# at a complete file boundary. Each file except the last contains 150,000 rows.
+query('CREATE DATABASE IF NOT EXISTS tracedb')
+ddl = Path('study/agentlogs.sql').read_text().replace('study_', 'full_')
+query(ddl.replace('CREATE TABLE ', 'CREATE TABLE IF NOT EXISTS '))
+insert = Path('study/entries.sql').read_text().replace('study_session', 'full_session')
+rows = int(query('SELECT count() FROM tracedb.full_session'))
+per_file = 150000
+total = 75631136
+start, extra = divmod(rows, per_file)
+if rows != total and (extra or rows > total):
+    raise ValueError('Partial import, check full_session before restarting')
+if rows == total:
+    start = len(files)
+with ThreadPoolExecutor(max_workers=5) as pool:
+    for i in range(start, len(files), 10):
+        if shutil.disk_usage(root).free < 12 * 2**30:
+            raise SystemExit('Less than 12 GiB free')
+        batch = list(pool.map(fetch, files[i:i+10]))
+        pattern = 'agentlogs/{' + ','.join(p.name for p, _ in batch) + '}'
+        if len(batch) == 1:
+            pattern = 'agentlogs/' + batch[0][0].name
+        param = '--param_shard=' + pattern
+        count = int(query('SELECT count() FROM file({shard:String}, Parquet)', param))
+        if i + len(batch) < len(files) and count != len(batch) * per_file:
+            raise ValueError('Unexpected file size')
+        query(insert, param)
+        rows += count
+        if int(query('SELECT count() FROM tracedb.full_session')) != rows:
+            raise ValueError('Unexpected row count')
+        for path, new in batch:
+            if new:
+                path.unlink()
+        print(i + len(batch), 'files loaded,', rows, 'events', flush=True)
+
+if rows != total:
+    raise ValueError('Unexpected AgentLogs total')
+with open('study/finish-agentlogs.sql') as sql:
+    subprocess.run(['scripts/ch'], stdin=sql, check=True)
