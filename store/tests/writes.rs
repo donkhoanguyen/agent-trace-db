@@ -99,6 +99,22 @@ async fn steps_in_any_order_become_the_same_store_as_a_fresh_build() -> Result<(
         holds(&out, RUNS).await?;
         assert!(out.join("steps.parquet").exists());
 
+        if shared {
+            // Each part numbers its own pieces from zero. Leave one part unindexed.
+            fs::remove_file(out.join("words.parquet"))?;
+            let ctx = session();
+            add_store(&ctx, &out, "").await?;
+            add_store(&ctx, &fresh, "fresh_").await?;
+            let read = |prefix| {
+                format!(
+                    "SELECT span_id FROM {prefix}spans WHERE has_token(input_messages, 'error')                  OR has_token(output_messages, 'error') ORDER BY span_id"
+                )
+            };
+            let ours = ctx.sql(&read("")).await?.execute_stream().await?;
+            let other = ctx.sql(&read("fresh_")).await?.execute_stream().await?;
+            assert!(compare(ours.map(|b| Ok(b?)), other.map(|b| Ok(b?))).await? > 0);
+        }
+
         let done = compact(&out, None).await?;
         assert_eq!((done.merged, done.parts), (4, 1));
         holds(&out, RUNS).await?;
