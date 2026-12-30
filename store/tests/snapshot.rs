@@ -22,7 +22,9 @@ use tracestore::tables::{add_iceberg, add_store, query, session, verify};
 use tracestore::tsv;
 
 /// The made-up steps, plus the fields that the saved queries need.
-const SOURCE: &str = "SELECT *, 'parent' AS parent_span_id,
+const SOURCE: &str = "SELECT * REPLACE (
+        arrow_cast(start_time, 'Timestamp(Microsecond, Some(\"UTC\"))') AS start_time,
+        arrow_cast(end_time, 'Timestamp(Microsecond, Some(\"UTC\"))') AS end_time), 'parent' AS parent_span_id,
     CASE WHEN operation = 'execute_tool' THEN 'shell' END AS tool,
     concat('group-', right(session_id, 1)) AS benchmark, session_id = 'session-3' AS session_success,
     CAST(right(trace_id, 2) AS DOUBLE) / 8 AS agent_cost FROM source";
@@ -56,6 +58,15 @@ async fn iceberg_table(folder: &Path) -> Result<PathBuf> {
     Ok(path.strip_prefix("file://").unwrap_or(path).into())
 }
 
+/// Describe the same files like ClickHouse does: the metadata leaves out the time zone.
+fn without_zone(metadata: &Path) -> Result<PathBuf> {
+    let text = std::fs::read_to_string(metadata)?;
+    assert_eq!(text.matches("timestamptz").count(), 2);
+    let path = metadata.with_file_name("v9.metadata.json");
+    std::fs::write(&path, text.replace("timestamptz", "timestamp"))?;
+    Ok(path)
+}
+
 async fn copy(metadata: &Path, out: &Path, shared: bool) -> Result<Manifest> {
     let snapshot = Snapshot::open(metadata).await?;
     let manifest = Manifest { snapshot: snapshot.id, shared_messages: shared, ..Default::default() };
@@ -74,17 +85,45 @@ async fn answer(ctx: &SessionContext, sql: &str, params: &[(String, ScalarValue)
 async fn saved_queries_give_the_same_answer_on_every_design() -> Result<()> {
     let folder = tempdir()?;
     let metadata = iceberg_table(folder.path()).await?;
-    let (shared, whole) = (folder.path().join("shared"), folder.path().join("whole"));
-    let manifest = copy(&metadata, &shared, true).await?;
+    same_answers(folder.path(), &metadata).await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn times_survive_when_the_metadata_leaves_out_the_zone() -> Result<()> {
+    let folder = tempdir()?;
+    let metadata = without_zone(&iceberg_table(folder.path()).await?)?;
+    same_answers(folder.path(), &metadata).await?;
+    // ClickHouse's manifests also leave out the zone, so iceberg-rust would compare two
+    // types and skip every file. It must get the run filter, but not the time filter.
+    let ctx = session();
+    add_iceberg(&ctx, &metadata).await?;
+    let sql = "EXPLAIN FORMAT INDENT SELECT count(*) FROM iceberg
+        WHERE trace_id = '0007' AND start_time >= CAST('2026-01-28' AS TIMESTAMP)";
+    let plan = answer(&ctx, sql, &[]).await?;
+    let filter = plan.rsplit("predicate:[").next().context("no filter")?;
+    let filter = filter.split(']').next().context("no end")?;
+    assert!(filter.contains("trace_id") && !filter.contains("start_time"), "{plan}");
+    Ok(())
+}
+
+async fn same_answers(folder: &Path, metadata: &Path) -> Result<()> {
+    let (shared, whole) = (folder.join("shared"), folder.join("whole"));
+    let manifest = copy(metadata, &shared, true).await?;
     assert_eq!((manifest.rows, manifest.runs), ((RUNS * STEPS) as u64, RUNS as u64));
-    copy(&metadata, &whole, false).await?;
+    copy(metadata, &whole, false).await?;
 
     let ctx = session();
     add_store(&ctx, &shared, "").await?;
     add_store(&ctx, &whole, "control_").await?;
-    let snapshot = add_iceberg(&ctx, &metadata).await?;
-    assert_eq!(snapshot.files().await?.len(), 2);
+    let snapshot = add_iceberg(&ctx, metadata).await?;
+    assert_eq!(snapshot.files.len(), 2);
     assert_eq!(verify(&ctx, &snapshot).await?, RUNS * STEPS);
+    // Both sides of a comparison could lose the same times, so count them as well.
+    let ended = (0..STEPS).filter(|step| step % 9 != 0).count() * RUNS;
+    for table in ["spans", "iceberg", "iceberg_files", "control_spans"] {
+        let found = answer(&ctx, &format!("SELECT count(end_time) FROM {table}"), &[]).await?;
+        assert_eq!(found.trim(), ended.to_string(), "{table}");
+    }
 
     let text = |name: &str, value: &str| (name.to_string(), ScalarValue::from(value));
     let limit = |rows: i64| ("limit".to_string(), ScalarValue::from(rows));
