@@ -1,0 +1,5 @@
+order	codec	load_seconds	parts	column_bytes	disk_bytes
+time	LZ4	12.637	10	437017214	437039827
+trace	LZ4	4.464	10	408513364	408533100
+time	ZSTD(3)	11.76	10	101775531	101798085
+trace	ZSTD(3)	3.644	10	69464268	69483958

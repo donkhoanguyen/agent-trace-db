@@ -1,0 +1,7 @@
+table	runs	rows	in_one_group	median_groups	p95_groups	max_groups
+spans_time	10581	626278	3757	2	14	172
+spans_trace	10581	626278	8958	1	2	25
+full_session	624668	75631136	551775	1	2	6
+full_model	624668	75631136	33292	2	3	10
+full_swe_run	80036	4311283	79523	1	1	2
+full_swe_model	80036	4311283	79515	1	1	2
