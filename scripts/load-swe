@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# First file from Nebius SWE-agent trajectories (CC BY 4.0).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+rev=68195a1450865274106246d0d0296a1d6807b88e
+sha=5a395e8c7bb8ddc4b8f4d268506b3a0e2cf9b5ec3922600117322fe788067a13
+url="https://huggingface.co/datasets/nebius/SWE-agent-trajectories/resolve/$rev/data/train-00000-of-00012.parquet"
+file=.local/input/swe.parquet
+mkdir -p .local/input
+verify() { echo "$sha  $1" | sha256sum --check --status; }
+if [[ ! -f "$file" ]] || ! verify "$file"; then
+    curl -fsSL --retry 3 "$url" -o "$file.part"
+    verify "$file.part"
+    mv "$file.part" "$file"
+fi
+scripts/ch < study/swe.sql
+for table in swe_run swe_model; do
+    scripts/ch -q "OPTIMIZE TABLE tracedb.$table FINAL"
+    scripts/ch -q "SELECT throwIf(count() != 356301 OR uniqExact(run_id) != 6670
+        OR uniqExact((run_id, step)) != count(), 'Unexpected runs or steps')
+        FROM tracedb.$table FORMAT Null"
+done

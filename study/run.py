@@ -32,10 +32,10 @@ def digest(sql, params, flags, query_id):
     return result
 
 
-def main():
+def measure(cases):
     run = f'study-{time.time_ns()}/'
     samples = {}
-    for case, bucket, i, expected, variants in chain(lookups(query, 3), analytics(5)):
+    for case, bucket, i, expected, variants in cases:
         labels = list(variants)
         hashes = set()
         # Repeat 0 warms the cache. Rotate so no layout always runs first.
@@ -64,4 +64,4 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    measure(chain(lookups(query, 3), analytics(5)))
