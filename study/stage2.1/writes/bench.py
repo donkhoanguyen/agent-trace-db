@@ -10,7 +10,6 @@ import os
 import re
 import shutil
 import signal
-import statistics
 import subprocess
 import sys
 import threading
@@ -26,11 +25,11 @@ from engines import ClickHouse, Tracestore  # noqa: E402
 
 # The last 126,000 steps by start time arrive later. The rest is the first build.
 LATER, SMALL = 126_000, 1000
-# (steps in a batch, batches). Together they use the later steps once.
+# (steps in a batch, batches). Use the first 122,000 later steps once.
 SIZES = [(100, 20), (1000, 20), (10_000, 5), (50_000, 1)]
 KEY = '(start_time, trace_id, span_id)'
 PREFIX = 'stage21_writes_'
-QUERIES = ['trace', 'full', 'window', 'stats', 'sessions', 'token', 'rare']
+QUERIES = ['trace', 'full', 'window', 'stats', 'sessions']
 WINDOW = dict(start='2026-01-28 14:58:00', end='2026-01-28 15:03:00')
 
 
@@ -142,9 +141,9 @@ class Test:
             file.flush()
         return write
 
-    def fill(self, name):
+    def fill(self, name, index=True, sync=True):
         """Load the steps of the first build into ClickHouse and let it finish merging."""
-        full, small = self.tables(name)
+        full, small = self.tables(name, index, sync)
         cut = (self.files / 'cut').read_text()
         self.ch(f'INSERT INTO tracedb.{full} SELECT * FROM tracedb.spans_trace WHERE {KEY} < {cut} '
                 'SETTINGS max_threads=2, max_block_size=1024')
@@ -171,9 +170,8 @@ def questions(full, small, runs):
         if name == 'window':
             theirs = cases.clickhouse(name, small, '')
         else:
-            # Keep the word index: the search must still name `payload`.
             theirs = cases.clickhouse(name, 'spans_trace', '').replace('spans_trace', full)
-        examples = [WINDOW] if name == 'window' else [cases.PARAMS.get(name)]
+        examples = [WINDOW] if name == 'window' else [cases.PARAMS.get(name, {})]
         if name in ('trace', 'full'):
             examples = [dict(trace=run) for run in runs]
         for item, params in enumerate(examples):
@@ -245,20 +243,31 @@ def batches(test, kind):
 def append(test):
     """The same files into every design. Each one waits until the steps are safe to read."""
     write = test.writer('append', ['design', 'batch_steps', 'batch', 'text_bytes', 'seconds', 'peak_memory'])
-    for count, _ in SIZES:
-        store = test.fresh('append')
+    # Check every key in order against the source after each batch size.
+    expected = {}
+    total = 626_278 - LATER
+    store = test.fresh('append')
+    engine = Tracestore(test.binary, store)
+    keys = 'SELECT trace_id, span_id FROM {} ORDER BY start_time, trace_id, span_id'
+    for count, number in SIZES:
         for i, (path, steps, text) in enumerate(batches(test, f'size{count}')):
-            _, seconds, memory, _ = test.run(store, 'append', '--from', path)
+            result, seconds, memory, _ = test.run(store, 'append', '--from', path)
+            assert json.loads(result)['added'] == steps
             write('tracestore', count, i, text, seconds, memory)
-    shutil.rmtree(test.store('append'))
+        total += count * number
+        expected[count] = test.http.run(keys.format('split_time') + f' LIMIT {total}', {}).digest
+        assert engine.run(keys.format('spans'), {}).digest == expected[count]
+    engine.close()
+    shutil.rmtree(store)
     for index in (True, False):
         for sync in (True, False):
             name = f"clickhouse{'' if index else '_no_index'}{'' if sync else '_no_sync'}"
-            full, _ = test.tables('append', index, sync)
+            full, small = test.fill('append', index, sync)
             for count, _ in SIZES:
                 for i, (path, steps, text) in enumerate(batches(test, f'size{count}')):
                     write(name, count, i, text, test.insert(full, path), '')
-            assert int(test.ch(f'SELECT count() FROM tracedb.{full}')) == sum(a * b for a, b in SIZES)
+                for table in (full, small):
+                    assert test.http.run(keys.format(table), {}).digest == expected[count]
     test.drop('append')
 
 
@@ -293,19 +302,26 @@ def grow(test):
             writes('tracestore', i, seconds, json.loads(text)['parts'], size(store), memory)
             seconds = test.insert(full, files[i])
             writes('clickhouse', i, seconds, *test.disk('grow'), '')
+    engine.close()  # Hard links in the copy share reader locks with the original.
+    metadata = test.data / 'iceberg/iceberg_trace/metadata/v2.metadata.json'
+    print(test.run(store, 'verify', '--from', metadata)[0])
     many = store.with_name(store.name + '_many')
     shutil.rmtree(many, ignore_errors=True)
     shutil.copytree(store, many, copy_function=os.link)
     before = size(many)
     text, seconds, memory, peak = test.run(many, 'compact', '--below', 50)
+    assert json.loads(text)['parts'] == 2
     merges('tracestore', 'small parts', seconds, before, peak, size(many), memory)
     engine_many = Tracestore(test.binary, many)
     ask(test, engine_many, full, small, chosen, 5, times, 'small parts merged', test.disk('grow')[0])
     engine_many.close()
     shutil.rmtree(many)
     before = size(store)
+    engine = Tracestore(test.binary, store)
+    assert engine_count(engine, 'SELECT count(*) FROM spans') == 626_278
     # The program that answers queries still has the old parts open, so they stay.
     text, seconds, memory, peak = test.run(store, 'compact')
+    assert json.loads(text)['cleaned']['in_use'] == len(files) + 1
     merges('tracestore', 'all parts, reader open', seconds, before, peak, size(store), memory)
     ask(test, engine, full, small, chosen, 1, lambda *_: None)
     assert json.loads(test.run(store, 'compact')[0])['cleaned']['in_use'] == 0
@@ -320,7 +336,6 @@ def grow(test):
     merges('clickhouse', 'all parts', seconds, before, peak.bytes, test.disk('grow')[1], '')
     ask(test, engine, full, small, chosen, 5, times, 'all merged', test.disk('grow')[0])
     engine.close()
-    metadata = test.data / 'iceberg/iceberg_trace/metadata/v2.metadata.json'
     print(test.run(store, 'verify', '--from', metadata)[0])
     shutil.rmtree(store)
     test.drop('grow')
@@ -333,7 +348,10 @@ def live(test):
     files, chosen = [path for path, *_ in batches(test, 'small')][:100], runs(test)
     full, small = test.fill('live')
     store = test.fresh('live')
-    plan = list(questions(full, small, chosen))
+    # These runs ended before the cut. Their exact answers are known during every write.
+    plan = [(name, sql, theirs, params, test.http.run(theirs, params).digest)
+            for name, _, sql, theirs, params in questions(full, small, chosen[:3])
+            if name in ('trace', 'full', 'window')]
     count = {'tracestore': 'SELECT count(*) FROM spans', 'clickhouse': f'SELECT count() FROM {full}'}
     merging = []
 
@@ -361,19 +379,25 @@ def live(test):
 
             feeder = threading.Thread(target=feed if state == 'writing' else lambda: time.sleep(20))
             feeder.start()
-            last = 0
+            last = 626_278 - LATER
             while feeder.is_alive():
-                for name, _, sql, theirs, params in plan:
+                for name, sql, theirs, params, expected in plan:
                     answer = reader.run(sql if program == 'tracestore' else theirs, params)
+                    assert answer.digest == expected, (program, name, params)
                     write(program, state, name, answer.ms, time.perf_counter() - begin)
                 _, parts = reader.send(count[program], {}) if program == 'clickhouse' else (0, None)
                 rows = int(b''.join(parts)) if parts else engine_count(engine, count[program])
-                if rows < last or rows % SMALL != (626_278 - LATER) % SMALL:
+                if rows < last or rows > 626_278 - LATER + len(files) * SMALL or rows % SMALL != (626_278 - LATER) % SMALL:
                     raise ValueError(f'{program} showed {rows} steps after {last}')
                 last = rows
             feeder.join()
             if errors:
                 raise errors[0]
+            want = 626_278 - LATER + (len(files) * SMALL if state == 'writing' else 0)
+            if program == 'clickhouse':
+                assert int(reader.query(count[program])) == want
+            else:
+                assert engine_count(engine, count[program]) == want
     for process in merging:
         assert process.wait() == 0
     ask(test, engine, full, small, chosen, 1, lambda *_: None)
@@ -389,12 +413,13 @@ def engine_count(engine, sql):
     text = b''
     while length := int(engine.line()):
         text += engine.process.stdout.read(length)
-    engine.line()
+    status = json.loads(engine.line())
+    assert 'error' not in status, status
     return int(text)
 
 
 def kill(test):
-    """Stop a writer just before each system call that changes files. Then read the store."""
+    """Inject SIGKILL at selected system calls. Then read the store and retry."""
     write = test.writer('kill', ['command', 'call', 'number', 'steps_after', 'result'])
     path = test.files / 'size1000-000.parquet'
     calls = 'fsync,rename,renameat,renameat2,unlink,unlinkat,mkdir,mkdirat,openat,flock'
