@@ -38,10 +38,10 @@ The scripts read `tracedb.spans_trace`. They don't change it.
 
 ## Check the code
 
-This uses made-up text. It doesn't contact the server.
+This uses made-up text and temporary files. It doesn't contact the server.
 
 ```sh
-python3 -B study/context/test_context.py
+CLICKHOUSE="$PWD/.local/bin/clickhouse" python3 -B study/context/test_context.py
 ```
 
 ## Count the repeats
@@ -63,3 +63,35 @@ scripts/ch --param_table=spans_trace --param_parts=1 < study/context/inputs.sql 
 ```
 
 `--expect` gives the number of steps, inputs and input bytes. The script fails if any total differs, so a query that stops early can't produce a result. The output contains counts, operation names and roles. It has no prompts or run IDs.
+
+## Store repeated text once
+
+`prototype.py` tests whether removing repeats still helps after compression. It stores the sample in three ways.
+
+| Layout | What it stores |
+|---|---|
+| `raw` | Every complete input, in run order |
+| `per_run` | Each distinct message once per run, plus a list of messages for each input |
+| `shared` | Each distinct message once across the sample, plus the same kind of list |
+
+It then rebuilds every input from both smaller layouts. It compares each one with a SHA-256 hash of the original. It prints sizes only if every hash matches.
+
+```sh
+scripts/ch --param_table=spans_trace --param_parts=16 < study/context/inputs.sql |
+  python3 -B study/context/prototype.py --expect 39289 21299 1530795100 \
+    --work .local/context > .local/context/sizes.tsv
+```
+
+Compare `total_bytes` for the same codec. A codec is a compression method. `total_bytes` includes the compressed text and the data needed to rebuild the inputs. `column_bytes_before_compression` includes ClickHouse's string lengths, so it is slightly larger than the input text.
+
+As a check, the two `raw` totals should be close to the `trace` rows in [codecs.tsv](../../results/full/codecs.tsv): 408,513,364 bytes for LZ4 and 69,464,268 for ZSTD level 3.
+
+The script uses `clickhouse local` in a temporary folder and deletes it when it exits. It refuses more than 2 GB of input. It also refuses to start without free space equal to four times the input, or about 6.1 GB for the sample.
+
+## What the results can't show
+
+- **Useful work.** Repeated text doesn't mean an agent repeated an action, or that the action was unnecessary.
+- **What the provider received.** We compare recorded inputs. The source format has fields for inputs that the publisher rebuilt. Our tables don't keep those fields, so we can't separate rebuilt inputs from original recordings.
+- **Provider cache savings.** Token caches follow their own rules. Shared bytes don't prove a cache hit.
+- **The same saving on all data.** The sample contains one sixteenth of the runs. More runs give `shared` more chances to find repeats.
+- **A finished database design.** We don't time reads or writes, or test deletes. The totals exclude run IDs, indexes, marks and the hashes used for checking. Finding repeats while loading also uses memory.

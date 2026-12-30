@@ -1,15 +1,24 @@
-"""Check the counts on made-up inputs."""
+"""Synthetic checks. Set CLICKHOUSE to a binary to include the storage tests."""
+import csv
+from hashlib import sha256
 import io
 import json
+import os
 from pathlib import Path
 import random
+import subprocess
 import sys
+import tempfile
 import unittest
 
 HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 from inputs import rows, split
 from measure import measure
+import prototype
+
+CLICKHOUSE = os.environ.get("CLICKHOUSE")
 
 
 def totals(source):
@@ -19,11 +28,7 @@ def totals(source):
 
 def pack(source):
     def string(data):
-        size, prefix = len(data), bytearray()
-        while size > 127:
-            prefix.append(size & 127 | 128)
-            size >>= 7
-        return bytes([*prefix, size]) + data
+        return prototype.number(len(data)) + data
     return b"".join(string(run) + string(op.encode()) + string(role.encode())
                     + (b"\1" if body is None else b"\0" + string(body)) for run, op, role, body in source)
 
@@ -123,6 +128,53 @@ class Measure(unittest.TestCase):
             random.Random(seed).shuffle(shuffled)
             shuffled.sort(key=lambda row: -int(row[0]))
             self.assertEqual(measure(shuffled)["levels"], levels)
+
+
+@unittest.skipUnless(CLICKHOUSE, "set CLICKHOUSE to run storage tests")
+class Storage(unittest.TestCase):
+    def test_query_to_rebuilt_inputs(self):
+        source = random_source(2)
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            (folder / "rows.bin").write_bytes(pack(source))
+            command = [CLICKHOUSE, "local", "--path", folder / "db", "--max_threads=1"]
+            # Use the project's real table. Load rows backwards so the query must restore their order.
+            sql = "CREATE DATABASE tracedb ENGINE=Atomic;\n" + (REPO / "sql/spans.sql").read_text() \
+                + (REPO / "sql/by_trace.sql").read_text() + f""";
+                INSERT INTO tracedb.spans_trace (trace_id, operation, actor_role, input_messages, start_time)
+                SELECT trace_id, operation, actor_role, input_messages, toDateTime64(n, 6, 'UTC') FROM (
+                    SELECT *, rowNumberInAllBlocks() AS n FROM file('{folder}/rows.bin', RowBinary,
+                    'trace_id String, operation String, actor_role String, input_messages Nullable(String)'))
+                ORDER BY n DESC"""
+            subprocess.run([*command, "--param_table=spans_trace"], input=sql, text=True, check=True)
+            data = subprocess.check_output([*command, "--param_table=spans_trace", "--param_parts=1"],
+                                           input=(HERE / "inputs.sql").read_bytes())
+            self.assertEqual(data, pack(source))
+            expect = ["--expect", *map(str, totals(source))]
+            result = subprocess.run([sys.executable, "-B", HERE / "prototype.py", *expect, "--work", folder,
+                                     "--clickhouse", CLICKHOUSE], input=data, capture_output=True, check=True)
+            table = list(csv.DictReader(io.StringIO(result.stdout.decode()), delimiter="\t"))
+            self.assertEqual([(r["layout"], r["codec"]) for r in table],
+                             [(n, c) for c in ["lz4", "zstd"] for n in ["raw", "per_run", "shared"]])
+            self.assertTrue(all(int(r["total_bytes"]) == int(r["text_bytes"]) + int(r["list_bytes"]) > 0
+                                for r in table))
+            self.assertIn(b"Every hash matched", result.stderr)
+            self.assertFalse(list(folder.glob("context-*")))
+
+    def test_detects_changed_text_and_missing_rows(self):
+        source = random_source(3)
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            hashes = prototype.write_files(source, folder)
+            self.assertEqual(hashes, [None if b is None else sha256(b).digest() for *_, b in source])
+            prototype.load(CLICKHOUSE, folder)
+            prototype.rebuild(CLICKHOUSE, folder, "shared", "zstd", hashes)
+            with self.assertRaisesRegex(ValueError, "rebuilt"):
+                prototype.rebuild(CLICKHOUSE, folder, "shared", "zstd", [*hashes, None])
+            subprocess.run(prototype.local(CLICKHOUSE, folder, """INSERT INTO context.shared_pieces
+                SELECT id, 'changed', 'changed' FROM context.shared_pieces WHERE id = 0"""), check=True)
+            with self.assertRaisesRegex(ValueError, "does not match"):
+                prototype.rebuild(CLICKHOUSE, folder, "shared", "zstd", hashes)
 
 
 if __name__ == "__main__":
