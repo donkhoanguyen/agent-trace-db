@@ -33,6 +33,11 @@ INSERT INTO tracedb.spans_time ({FIELDS}) VALUES
 """
 
 
+def du(paths):
+    lines = subprocess.check_output(['du', '-sbc', *paths], text=True).splitlines()
+    return int(lines[-1].split()[0])
+
+
 class SplitTest(unittest.TestCase):
     def query(self, sql, **params):
         return subprocess.check_output(
@@ -66,6 +71,25 @@ class SplitTest(unittest.TestCase):
     def test_build_refuses_incomplete_source(self):
         with self.assertRaisesRegex(ValueError, 'expected'):
             split.build(self.query, self.steps + 1)
+
+    def test_shared_files_count_once(self):
+        # Without the projection table, that design is skipped.
+        self.assertNotIn('time_plus_projection', {row[0] for row in split.disk(self.query)})
+        self.query((split.HERE.parent / 'projection.sql').read_text())
+        sizes = {row[0]: row for row in split.disk(self.query)}
+        # These tables have separate files, so their sizes add up.
+        self.assertEqual(sizes['split'][5], 0)
+        self.assertEqual(sizes['split'][4], sizes['trace'][4] + sizes['split_small_table_only'][4])
+        self.assertEqual(sizes['both_full'][4], sizes['time'][4] + sizes['trace'][4])
+        # The projection table links to the time table's column files.
+        # du also counts a linked file once. Measure the tables apart, then together.
+        _, _, _, _, unique, shared = sizes['time_plus_projection']
+        paths = {table: self.query(f"""SELECT path FROM system.parts
+                     WHERE active AND database='tracedb' AND table='{table}'""").split()
+                 for table in ['spans_time', 'study_projection']}
+        self.assertGreater(shared, 0)
+        self.assertEqual(shared, sum(map(du, paths.values())) - du(sum(paths.values(), [])))
+        self.assertGreater(unique, sizes['time'][4])
 
 
 if __name__ == '__main__':
