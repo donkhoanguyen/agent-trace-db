@@ -68,9 +68,9 @@ impl Manifest {
     }
 }
 
-/// Small pages let a reader open one run without decoding its neighbours. Small
-/// row groups let a search for the newest matches stop early. On the full data,
-/// 16,384 rows gave shorter searches than 65,536 and files of almost the same size.
+/// Small pages let a reader open one run without decoding its neighbours.
+/// On the full data, row groups of 16,384 rows gave faster searches than 65,536
+/// rows, and the files were almost the same size.
 fn properties() -> WriterPropertiesBuilder {
     let mut props = WriterProperties::builder()
         .set_compression(Compression::ZSTD(ZstdLevel::try_new(3).unwrap()))
