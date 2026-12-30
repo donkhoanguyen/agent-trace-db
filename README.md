@@ -2,11 +2,29 @@
 
 # TraceDB
 
-A Rust CLI for exploring public AI agent runs in ClickHouse. The first experiment asks how query speed and disk usage change when we store spans in time order or cluster them by trace ID.
+**TL;DR — Stage 1 is complete.** In ClickHouse, grouping steps by agent run cut the median time to read a full run from **40.1 to 10.4 ms** across 15 runs. Sorting by time won the five-minute summary test instead (4.2 vs 13.0 ms). [See the measurements](results/study/README.md).
+
+**Next up** is a ClickHouse test. Can we get both speeds while storing the text only once? We haven't tested DataFusion or SmithDB yet.
+
+## What can you do with TraceDB?
+
+Use this Rust command-line tool to find an error in an AI agent's output. Then open the run to see which tools the agent called and what happened before the error. You can also check token use and cost.
+
+We call the record of a run a **trace**. Each recorded step, such as a model call, is a **span**. A session can contain several traces.
+
+## The three stages
+
+1. **Test ClickHouse (done).** We loaded two public data sets and tried different ways to store the same steps. We measured query time and disk use. The [first test](results/exgentic/README.md) looked at one run. The [second test](results/study/README.md) included runs with up to 1,214 steps.
+2. **Build a trace database in Rust (planned).** First, give ClickHouse a smaller table for time summaries and keep the text in one table sorted by run. Then try our own storage design with Apache DataFusion, the part that runs SQL queries. Use the same data and queries. Report where each design wins on speed or disk use and check that the answers match.
+3. **Compare with SmithDB (optional).** If we can get access and run the same tests at a reasonable cost, publish the results alongside the other two. List any differences in hardware or test conditions.
 
 ## Try 150 sessions
 
-Use Linux ARM64 or x86-64, current stable Rust with Cargo, a C linker, Bash, curl, tar, dpkg-deb and sha256sum. The pinned ClickHouse binary runs locally without Docker or root. Use a trusted single-user machine. The native server listens on 127.0.0.1 port 19090 with a passwordless local account. Leave it running in the first terminal.
+Use a Linux machine with an ARM64 or x86-64 processor. Install stable Rust with Cargo, a C linker, Bash, curl, tar, dpkg-deb and sha256sum. The scripts install a fixed version of ClickHouse locally. You can run them without Docker or root access.
+
+Use a machine that only you can access. The server listens on `127.0.0.1:19090`. Anyone on the machine can connect without a password.
+
+From the project folder, start the server. Leave this terminal open.
 
 ```sh
 scripts/setup-clickhouse
@@ -14,7 +32,7 @@ scripts/fetch-exgentic --sample
 scripts/ch server
 ```
 
-In a second terminal, from the same checkout, run
+Open a second terminal in the same folder. Build the tool and load the sample. The next commands search for the word `error`, show one example run, print totals and test query speed.
 
 ```sh
 cargo build --locked
@@ -27,16 +45,20 @@ target/debug/tracedb --sample stats --by session --limit 5
 target/debug/tracedb --sample benchmark --runs 3 --scan
 ```
 
-Expect 15,093 spans in each sample table. To stop the server use Ctrl+C in its terminal. Restart with `scripts/ch server`. The ignored `.local/` folder holds the database, downloads and logs. The CLI locates scripts via its build-time checkout path. Rebuild after moving the checkout.
+Each sample table should contain 15,093 steps. Press Ctrl+C in the first terminal to stop the server. Run `scripts/ch server` to restart it.
+
+Git ignores the `.local/` folder. It holds the database, downloads and logs. If you move the project, build the tool again so it can find the scripts.
 
 ## Follow a query
 
-1. [Read the schema](sql/spans.sql). Each [Parquet import](sql/import.sql) uses ARRAY JOIN to turn a session into individual spans. We retain selected fields, including request and response messages, tool arguments and results. The original Parquet files hold the remaining attributes.
-2. [Read a trace](sql/queries/trace.sql). Use `trace ID --full` for JSON lines with all stored columns. The default view is chronological metadata. A session may contain multiple trace IDs. Missing parents are preserved.
-3. [Compare costs](sql/queries/sessions.sql). Each span repeats the session cost. Take it once per session. Model stats cover chat calls including retries, simulator and judge calls. Tool stats cover execute_tool. Error counts use span status code 2. A failed span can belong to a successful session.
-4. [Search](sql/queries/substring.sql). A quoted phrase like `search 'permission denied'` is a case-sensitive substring in any one of the four payload fields. [Token search](sql/queries/token.sql) accepts one ASCII alphanumeric token. The trace layout indexes these fields together. Results show matching spans, newest first.
+- [Load the steps](sql/import.sql). Each source file stores sessions in Parquet format. ClickHouse uses `ARRAY JOIN` to make one row per step. The [table definition](sql/spans.sql) lists the fields we keep. Other fields stay in the source files.
+- [Read one run](sql/queries/trace.sql). By default, you see the steps in time order. Add `--full` after the trace ID to get all stored fields as one JSON object per line. We keep steps even if the data omits their parent step.
+- [Check costs](sql/queries/sessions.sql). Each step repeats the session cost. We count it once per session. Model totals include retries, simulated users and judges. Tool totals cover `execute_tool`. Status code 2 marks a step that failed. The session can still succeed.
+- [Search for a phrase](sql/queries/substring.sql). Use `search 'permission denied'` to match the exact text, including case, in a request, response, tool argument or tool result. [Word search](sql/queries/token.sql) accepts one word made of ASCII letters or digits. The table sorted by run has a text index for all four fields. Both searches show the newest matches first.
 
-Run the following to see how ClickHouse retrieves the same trace from each layout. Compare **Granules** under **PrimaryKey**. The time layout puts the timestamp first, so a trace ID alone gives it less information to skip data.
+## See how much data ClickHouse can skip
+
+Run this command to see how ClickHouse finds the same run in each table. Look for **Granules** under **PrimaryKey**. A granule is a group of rows. The first number tells you how many groups ClickHouse selects. The second tells you how many groups the table has.
 
 ```sh
 for layout in time trace; do
@@ -45,7 +67,9 @@ for layout in time trace; do
 done
 ```
 
-To check the [text index](sql/text_index.sql), look for `payload_tokens` in this plan.
+When steps from one run sit together, ClickHouse can skip most groups. When steps from many runs share the same time, it has to check more groups.
+
+To check whether ClickHouse uses the [text index](sql/text_index.sql), look for `payload_tokens` in the output.
 
 ```sh
 { echo 'EXPLAIN indexes = 1'; cat sql/queries/token.sql; } |
@@ -54,11 +78,9 @@ To check the [text index](sql/text_index.sql), look for `payload_tokens` in this
 
 ## Full experiment
 
-See the [first full results](results/exgentic/README.md) for timings, storage and limitations.
+The Exgentic team published [Exgentic Traces v2](https://huggingface.co/datasets/Exgentic/traces-v2) under [CDLA-Permissive-2.0](https://cdla.dev/permissive-2-0/). The download script checks all nine files against saved checksums. They total about 479 MB. The input messages alone take up 20.9 GB before compression.
 
-The [follow-up study](results/study/README.md) covers 15 traces per dataset, projections, materialized views, compression and a second corpus.
-
-[Exgentic Traces v2](https://huggingface.co/datasets/Exgentic/traces-v2) by the Exgentic team, licensed under [CDLA-Permissive-2.0](https://cdla.dev/permissive-2-0/). Nine checksum-pinned shards total about 479 MB. The input messages alone expand to 20.9 GB. Plan for temporary disk space while ClickHouse merges parts. The server configuration targets a machine with at least 16 GB RAM.
+Use at least 16 GB of RAM. Leave extra disk space for ClickHouse to combine files. Keep the server running and load one data set at a time.
 
 ```sh
 scripts/fetch-exgentic
@@ -68,11 +90,17 @@ scripts/ch < sql/storage.sql
 target/debug/tracedb benchmark --runs 5 --scan > .local/summary.tsv
 ```
 
-Ingest rebuilds both layouts from scratch. It validates 626,278 distinct span keys across 10,573 sessions, checks the input byte total, then swaps each table individually. The sample uses separate tables. Run one import at a time and wait for it to finish before benchmarking. The final forced merge makes this a static dataset experiment.
+The import rebuilds both full tables. It checks for 626,278 distinct steps across 10,573 sessions and verifies the total size of the input text. It then replaces each table separately. The sample tables stay unchanged. Wait for the import to finish before you measure query times.
 
-The [benchmark](src/benchmark.rs) compares the same SQL on both layouts. It uses one deterministic trace near 40 spans, model summaries, top sessions and the newest 20 spans containing the token `error`. It checks every response against the first, warms each query once, rotates execution order and disables the query result and condition caches. OS and storage caches remain enabled. Add `--scan` to rerun token search on the trace table with index reads disabled. That can read gigabytes per iteration.
+## How the speed test works
 
-[Timings](sql/metrics.sql) come from the server query log and exclude client startup. Read bytes are logical bytes. The CLI prints a run ID on stderr. For per-query timings and CPU counters, use the entire ID including the trailing slash within seven days.
+The [test](src/benchmark.rs) reads one run of about 40 steps, calculates model totals, ranks sessions and finds the newest 20 steps with the word `error`. It runs the same SQL on both tables and checks that the answers match.
+
+The test runs each query once before timing it. The tables take turns going first. ClickHouse cannot reuse saved answers or filter decisions. The operating system and storage can still keep data in memory. With `--scan`, the test also searches the table sorted by run without using the text index. Each search can read several gigabytes.
+
+[Query times](sql/metrics.sql) come from the server log. They exclude the time to start the client. Read counts show how much data ClickHouse processed, which can differ from what it read from disk.
+
+To see individual times and CPU use, copy the run ID from the terminal. Include its final slash. Run this command within seven days.
 
 ```sh
 scripts/ch --param_run='tracedb-REPLACE_ME/' < sql/measurements.sql
