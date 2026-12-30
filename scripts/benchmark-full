@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=${1:-.local/full-results}
 mkdir -p "$out"
-scripts/ch -q "SELECT throwIf(sum(rows)!=2*75631136 OR count()!=2,
+scripts/ch -q "SELECT throwIf(uniqExact(table)!=2 OR count()!=2 OR countIf(rows!=75631136)>0,
     'Finish loading AgentLogs before testing') FROM system.parts
     WHERE active AND database='tracedb' AND table IN ('full_session','full_model')"
 scripts/ch < sql/storage.sql > "$out/storage.tsv"
