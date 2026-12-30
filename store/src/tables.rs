@@ -11,13 +11,15 @@ use datafusion::datasource::file_format::parquet::ParquetFormat;
 use datafusion::datasource::listing::{
     ListingOptions, ListingTable, ListingTableConfig, ListingTableUrl,
 };
+use datafusion::execution::SessionStateBuilder;
 use datafusion::prelude::{SessionConfig, SessionContext, col};
 use futures::{Stream, StreamExt};
 use std::path::Path;
 use std::sync::Arc;
 
 use crate::functions;
-use crate::rebuild::Spans;
+use crate::rebuild::{RebuildLast, Spans};
+use crate::search::Search;
 use crate::snapshot::Snapshot;
 use crate::storage::{Manifest, SUMMARY, pieces::PieceFile};
 
@@ -28,7 +30,12 @@ pub fn session() -> SessionContext {
     let mut config = SessionConfig::new().with_information_schema(true);
     // Check filters first, then decode text only for the rows that match.
     config.options_mut().execution.parquet.pushdown_filters = true;
-    let ctx = SessionContext::new_with_config(config);
+    let state = SessionStateBuilder::new()
+        .with_config(config)
+        .with_default_features()
+        .with_physical_optimizer_rule(Arc::new(RebuildLast))
+        .build();
+    let ctx = SessionContext::new_with_state(state);
     functions::register(&ctx);
     ctx
 }
@@ -69,7 +76,9 @@ pub async fn add_store(ctx: &SessionContext, store: &Path, prefix: &str) -> Resu
     let order = ["trace_id", "piece_id", "text"];
     let pieces = parquet(ctx, &url("pieces"), order).await?;
     ctx.register_table(format!("{prefix}pieces"), pieces)?;
-    let spans = Spans::new(steps.clone(), PieceFile::open(&file("pieces"))?);
+    let pieces = Arc::new(PieceFile::open(&file("pieces"))?);
+    let search = Search::open(&store, pieces.clone())?;
+    let spans = Spans::new(steps.clone(), pieces, search);
     ctx.register_table(format!("{prefix}steps"), steps)?;
     ctx.register_table(format!("{prefix}spans"), Arc::new(spans))?;
     Ok(manifest)

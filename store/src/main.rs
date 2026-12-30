@@ -6,7 +6,7 @@ use futures::StreamExt;
 use std::io::{BufWriter, Write};
 use std::path::PathBuf;
 
-use tracestore::{serve::serve, snapshot::Snapshot, storage, tables, tsv};
+use tracestore::{search, serve::serve, snapshot::Snapshot, storage, tables, tsv};
 
 /// Store repeated conversation messages once per run and query them with DataFusion.
 #[derive(Parser)]
@@ -30,6 +30,8 @@ enum Action {
         #[arg(long)]
         whole_inputs: bool,
     },
+    /// Add the word index to a store that has none. `build` already makes one.
+    Index,
     /// Rebuild every step and compare every field with the snapshot.
     Verify {
         #[arg(long)]
@@ -123,11 +125,19 @@ async fn main() -> Result<()> {
         return Ok(());
     }
 
+    if let Action::Index = &cli.command {
+        ensure!(
+            storage::Manifest::read(&cli.store)?.shared_messages,
+            "A store with whole inputs cannot have a word index"
+        );
+        return Ok(search::index::build(&cli.store)?);
+    }
+
     let ctx = tables::session();
     let manifest = tables::add_store(&ctx, &cli.store, "").await?;
     let sql = |text: &str| text.replace("{table}", "spans");
     match cli.command {
-        Action::Build { .. } => unreachable!("handled above"),
+        Action::Build { .. } | Action::Index => unreachable!("handled above"),
         Action::Verify { from } => {
             let snapshot = Snapshot::open(&from).await?;
             ensure!(

@@ -1,4 +1,5 @@
 //! Write a store from steps that arrive one run at a time.
+pub mod file;
 pub mod pieces;
 pub mod split;
 
@@ -23,6 +24,7 @@ use std::fs::{self, File};
 use std::path::Path;
 use std::sync::Arc;
 
+use crate::search;
 use split::split;
 
 pub const INPUT: &str = "input_messages";
@@ -38,7 +40,7 @@ pub const SUMMARY: [&str; 8] = [
     "input_tokens",
     "output_tokens",
 ];
-const LONG_TEXT: [&str; 4] = [INPUT, "output_messages", "tool_arguments", "tool_result"];
+pub const LONG_TEXT: [&str; 4] = [INPUT, "output_messages", "tool_arguments", "tool_result"];
 
 /// What the store holds. Written last, so a store without it is incomplete.
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
@@ -321,6 +323,9 @@ pub async fn build(
         pieces.close()?;
     }
     write_summary(&partial.join("summary.parquet"), &small)?;
+    if manifest.shared_messages {
+        search::index::build(partial)?;
+    }
     fs::write(
         partial.join("store.json"),
         serde_json::to_vec_pretty(&manifest)?,

@@ -23,6 +23,8 @@ pub fn register(ctx: &SessionContext) {
     ));
 }
 
+pub const HAS_TOKEN: &str = "has_token";
+
 /// True if a whole word appears in the text, like ClickHouse's `hasToken`.
 /// Only ASCII punctuation, spaces and control characters separate words.
 #[derive(Debug, PartialEq, Eq, Hash)]
@@ -38,18 +40,30 @@ impl Default for HasToken {
     }
 }
 
+/// ClickHouse only accepts one word without separators or other alphabets.
+pub fn is_word(word: &str) -> bool {
+    !word.is_empty() && word.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
+/// Words that a search can find. A word with a letter outside ASCII is still one word,
+/// but nobody can search for it.
+pub fn words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| c.is_ascii() && !c.is_ascii_alphanumeric())
+        .filter(|word| is_word(word))
+}
+
 fn in_word(byte: Option<&u8>) -> bool {
     byte.is_some_and(|b| b.is_ascii_alphanumeric() || !b.is_ascii())
 }
 
-fn has_token(text: &[u8], find: &Finder, length: usize) -> bool {
+pub fn has_token(text: &[u8], find: &Finder, length: usize) -> bool {
     find.find_iter(text)
         .any(|at| !in_word(text[..at].last()) && !in_word(text.get(at + length)))
 }
 
 impl ScalarUDFImpl for HasToken {
     fn name(&self) -> &str {
-        "has_token"
+        HAS_TOKEN
     }
 
     fn signature(&self) -> &Signature {
@@ -65,7 +79,7 @@ impl ScalarUDFImpl for HasToken {
             ColumnarValue::Scalar(value) => value.try_as_str().flatten().unwrap_or_default(),
             _ => "",
         };
-        if word.is_empty() || !word.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        if !is_word(word) {
             return exec_err!("has_token needs one word made of ASCII letters or digits");
         }
         let find = Finder::new(word);
@@ -144,6 +158,18 @@ mod tests {
         }
         for text in ["", "errors", "terror", "Error", "erroré", "1error"] {
             assert!(!has_token(text.as_bytes(), &find, 5), "{text}");
+        }
+    }
+
+    #[test]
+    fn the_index_and_the_search_agree_on_words() {
+        let text = "error, x_error1 é1error \"Error\" 東 a-b\ta\u{7f}c erroré 7";
+        let found: Vec<_> = words(text).collect();
+        assert_eq!(found, ["error", "x", "error1", "Error", "a", "b", "a", "c", "7"]);
+        for word in ["error", "x", "error1", "Error", "1error", "a", "ab", "c", "7", "77"] {
+            let find = Finder::new(word);
+            let has = has_token(text.as_bytes(), &find, word.len());
+            assert_eq!(has, found.contains(&word), "{word}");
         }
     }
 

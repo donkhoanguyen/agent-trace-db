@@ -1,18 +1,22 @@
 //! The `spans` table: every stored field, with inputs put back together on demand.
 use async_trait::async_trait;
 use datafusion::arrow::array::{Array, AsArray, ListArray, StringArray, StringViewArray};
-use datafusion::arrow::buffer::{NullBuffer, OffsetBuffer, ScalarBuffer};
+use datafusion::arrow::buffer::{OffsetBuffer, ScalarBuffer};
 use datafusion::arrow::datatypes::{DataType, Field, Int64Type, Schema, SchemaRef};
 use datafusion::arrow::record_batch::RecordBatch;
 use datafusion::catalog::{Session, TableProvider};
 use datafusion::common::config::ConfigOptions;
-use datafusion::common::{DataFusionError, Result, exec_datafusion_err};
+use datafusion::common::tree_node::{Transformed, TransformedResult, TreeNode};
+use datafusion::common::{DataFusionError, Result, exec_datafusion_err, internal_err};
 use datafusion::execution::{SendableRecordBatchStream, TaskContext};
 use datafusion::logical_expr::{Expr, TableProviderFilterPushDown, TableType};
 use datafusion::physical_expr::projection::ProjectionMapping;
+use datafusion::physical_expr::utils::collect_columns;
 use datafusion::physical_expr::{PhysicalExpr, expressions::Column};
+use datafusion::physical_optimizer::PhysicalOptimizerRule;
 use datafusion::physical_plan::filter_pushdown::{FilterDescription, FilterPushdownPhase};
 use datafusion::physical_plan::metrics::{ExecutionPlanMetricsSet, MetricBuilder, MetricsSet};
+use datafusion::physical_plan::sorts::sort_preserving_merge::SortPreservingMergeExec;
 use datafusion::physical_plan::stream::RecordBatchStreamAdapter;
 use datafusion::physical_plan::{
     DisplayAs, DisplayFormatType, ExecutionPlan, ExecutionPlanProperties, PlanProperties,
@@ -22,11 +26,14 @@ use std::fmt;
 use std::ops::Range;
 use std::sync::Arc;
 
+use crate::search::{Search, Words};
 use crate::storage::pieces::PieceFile;
 use crate::storage::{INPUT, PIECES};
 
-/// Stop adding inputs to a batch once their text reaches this size.
-const BATCH_BYTES: usize = 16 << 20;
+/// Give one thread about this much input text to join.
+const JOB_BYTES: usize = 4 << 20;
+/// Join this many jobs at once in each partition.
+const JOBS: usize = 4;
 /// Short runs are read together until they need this many pieces.
 const READ_PIECES: i64 = 4096;
 
@@ -40,13 +47,12 @@ impl Loaded {
     fn covers(&self, want: &Range<i64>) -> bool {
         self.first <= want.start && want.end <= self.first + self.text.len() as i64
     }
-}
 
-/// One batch of steps. `row` is the next step to rebuild.
-struct Work {
-    batch: RecordBatch,
-    row: usize,
-    loaded: Option<Loaded>,
+    /// Places of these pieces in `text`.
+    fn places<'a>(&self, ids: &'a [i64]) -> impl Iterator<Item = usize> + use<'a> {
+        let first = self.first;
+        ids.iter().map(move |id| (id - first) as usize)
+    }
 }
 
 /// The pieces that one input needs. None if the input is missing.
@@ -74,55 +80,94 @@ fn plan_read(lists: &ListArray, row: usize) -> Option<Range<i64>> {
     Some(range)
 }
 
+/// One batch of steps. `row` is the next step that has no job yet.
+struct Work {
+    batch: RecordBatch,
+    row: usize,
+    loaded: Option<Arc<Loaded>>,
+}
+
+/// Steps next to each other, with all the pieces that they need.
+struct Job {
+    steps: RecordBatch,
+    bytes: usize,
+    pieces: Option<Arc<Loaded>>,
+}
+
 impl Work {
-    /// Rebuild inputs until the batch is large enough. The caller repeats until
-    /// no steps are left.
-    fn next(
-        &mut self,
-        column: usize,
-        pieces: &PieceFile,
-        schema: &SchemaRef,
-    ) -> Result<RecordBatch> {
+    /// Take the next steps, up to about JOB_BYTES of input text. Read their pieces
+    /// if they are not in memory. The caller repeats until no steps are left.
+    fn next(&mut self, column: usize, pieces: &PieceFile) -> Result<Job> {
         let lists = self.batch.column(column).as_list::<i32>().clone();
-        let start = self.row;
-        let (mut text, mut ends, mut present) = (Vec::new(), vec![0i32], Vec::new());
-        while self.row < lists.len() && text.len() < BATCH_BYTES {
-            let row = self.row;
-            present.push(lists.is_valid(row));
-            if let Some(want) = needs(&lists, row) {
-                if !self
-                    .loaded
-                    .as_ref()
-                    .is_some_and(|loaded| loaded.covers(&want))
-                {
-                    let range = plan_read(&lists, row).expect("this input has pieces");
-                    self.loaded = Some(Loaded {
+        let (start, mut bytes) = (self.row, 0);
+        while self.row < lists.len() && bytes < JOB_BYTES {
+            if let Some(want) = needs(&lists, self.row) {
+                if !self.loaded.as_ref().is_some_and(|l| l.covers(&want)) {
+                    if bytes > 0 {
+                        break;
+                    }
+                    let range = plan_read(&lists, self.row).expect("this input has pieces");
+                    self.loaded = Some(Arc::new(Loaded {
                         first: range.start,
                         text: pieces.read(range)?,
-                    });
+                    }));
                 }
                 let loaded = self.loaded.as_ref().expect("just read");
-                for id in lists.value(row).as_primitive::<Int64Type>().values() {
-                    text.extend_from_slice(
-                        loaded.text.value((id - loaded.first) as usize).as_bytes(),
-                    );
+                let ids = lists.value(self.row);
+                let lengths = loaded.places(ids.as_primitive::<Int64Type>().values());
+                // The low 32 bits of a view hold the length of its text.
+                bytes += lengths
+                    .map(|at| loaded.text.views()[at] as u32 as usize)
+                    .sum::<usize>();
+            }
+            self.row += 1;
+        }
+        Ok(Job {
+            steps: self.batch.slice(start, self.row - start),
+            bytes,
+            pieces: self.loaded.clone(),
+        })
+    }
+}
+
+impl Job {
+    /// Join the pieces of each input.
+    fn build(self, column: usize, schema: SchemaRef) -> Result<RecordBatch> {
+        let lists = self.steps.column(column).as_list::<i32>();
+        let mut text = Vec::with_capacity(self.bytes);
+        let mut ends = vec![0i32];
+        for row in 0..lists.len() {
+            if lists.is_valid(row) {
+                let ids = lists.value(row);
+                let ids = ids.as_primitive::<Int64Type>().values();
+                let loaded = self.pieces.as_ref().expect("the job has its pieces");
+                for at in loaded.places(ids) {
+                    text.extend_from_slice(loaded.text.value(at).as_bytes());
                 }
             }
             ends.push(
                 i32::try_from(text.len())
                     .map_err(|_| exec_datafusion_err!("One input is larger than 2 GB"))?,
             );
-            self.row += 1;
         }
         let text = StringArray::try_new(
             OffsetBuffer::new(ScalarBuffer::from(ends)),
             text.into(),
-            Some(NullBuffer::from(present)),
+            lists.nulls().cloned(),
         )?;
-        let mut columns = self.batch.slice(start, self.row - start).columns().to_vec();
+        let mut columns = self.steps.columns().to_vec();
         columns[column] = Arc::new(text);
-        Ok(RecordBatch::try_new(schema.clone(), columns)?)
+        Ok(RecordBatch::try_new(schema, columns)?)
     }
+}
+
+/// Reading, decompressing and copying would block the async workers.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T> + Send + 'static,
+) -> Result<T> {
+    let task = tokio::task::spawn_blocking(work);
+    task.await
+        .map_err(|e| DataFusionError::External(Box::new(e)))?
 }
 
 /// Replaces the list of piece numbers with the original input text.
@@ -229,35 +274,79 @@ impl ExecutionPlan for RebuildExec {
         let rows = MetricBuilder::new(&self.metrics).output_rows(partition);
         let time = MetricBuilder::new(&self.metrics).elapsed_compute(partition);
         let output = schema.clone();
-        let stream = steps.map_ok(move |batch| {
-            let (pieces, schema) = (pieces.clone(), schema.clone());
-            let (rows, time) = (rows.clone(), time.clone());
+        let (read_time, build_time) = (time.clone(), time);
+        let jobs = steps.map_ok(move |batch| {
+            let (pieces, time) = (pieces.clone(), read_time.clone());
             let work = Work {
                 batch,
                 row: 0,
                 loaded: None,
             };
             futures::stream::try_unfold(work, move |mut work| {
-                let (pieces, schema) = (pieces.clone(), schema.clone());
-                let (rows, time) = (rows.clone(), time.clone());
+                let (pieces, time) = (pieces.clone(), time.clone());
                 async move {
                     if work.row == work.batch.num_rows() {
                         return Ok(None);
                     }
-                    // Reading and decompressing would block the async workers.
-                    let task = tokio::task::spawn_blocking(move || {
+                    let next = move || {
                         let _timer = time.timer();
-                        let batch = work.next(column, &pieces, &schema)?;
-                        rows.add(batch.num_rows());
-                        Ok::<_, DataFusionError>(Some((batch, work)))
-                    });
-                    task.await
-                        .map_err(|e| DataFusionError::External(Box::new(e)))?
+                        Ok(Some((work.next(column, &pieces)?, work)))
+                    };
+                    blocking(next).await
                 }
             })
         });
-        let stream = stream.try_flatten().boxed();
+        let built = jobs.try_flatten().map_ok(move |job| {
+            let (schema, rows, time) = (schema.clone(), rows.clone(), build_time.clone());
+            blocking(move || {
+                let _timer = time.timer();
+                let batch = job.build(column, schema)?;
+                rows.add(batch.num_rows());
+                Ok(batch)
+            })
+        });
+        // The jobs finish in any order, but the batches leave in the order of the steps.
+        let stream = built.try_buffered(JOBS).boxed();
         Ok(Box::pin(RecordBatchStreamAdapter::new(output, stream)))
+    }
+}
+
+/// Merge the steps first, then join their inputs. DataFusion plans the merge last, and
+/// that copies every joined input again.
+#[derive(Debug)]
+pub struct RebuildLast;
+
+impl PhysicalOptimizerRule for RebuildLast {
+    fn name(&self) -> &str {
+        "RebuildLast"
+    }
+
+    fn schema_check(&self) -> bool {
+        true
+    }
+
+    fn optimize(
+        &self,
+        plan: Arc<dyn ExecutionPlan>,
+        _config: &ConfigOptions,
+    ) -> Result<Arc<dyn ExecutionPlan>> {
+        let swap = |plan: Arc<dyn ExecutionPlan>| {
+            let Some(merge) = plan.downcast_ref::<SortPreservingMergeExec>() else {
+                return Ok(Transformed::no(plan));
+            };
+            let Some(rebuild) = merge.input().downcast_ref::<RebuildExec>() else {
+                return Ok(Transformed::no(plan));
+            };
+            // Every other column keeps its place, so the sort keys stay valid.
+            let keys = merge.expr().iter().flat_map(|key| collect_columns(&key.expr));
+            if keys.into_iter().any(|key| key.index() == rebuild.column) {
+                return Ok(Transformed::no(plan));
+            }
+            let merged = plan.clone().with_new_children(vec![rebuild.steps.clone()])?;
+            let rebuild = RebuildExec::try_new(merged, rebuild.pieces.clone())?;
+            Ok(Transformed::yes(Arc::new(rebuild) as Arc<dyn ExecutionPlan>))
+        };
+        plan.transform_up(swap).data()
     }
 }
 
@@ -277,18 +366,24 @@ fn whole(steps: &Schema) -> SchemaRef {
 pub struct Spans {
     steps: Arc<dyn TableProvider>,
     pieces: Arc<PieceFile>,
+    search: Arc<Search>,
     schema: SchemaRef,
 }
 
 impl Spans {
-    pub fn new(steps: Arc<dyn TableProvider>, pieces: PieceFile) -> Self {
+    pub fn new(steps: Arc<dyn TableProvider>, pieces: Arc<PieceFile>, search: Search) -> Self {
         let schema = whole(&steps.schema());
         Self {
             steps,
-            pieces: Arc::new(pieces),
+            pieces,
+            search: Arc::new(search),
             schema,
         }
     }
+}
+
+fn on_input(filter: &Expr) -> bool {
+    filter.column_refs().iter().any(|c| c.name == INPUT)
 }
 
 #[async_trait]
@@ -305,12 +400,12 @@ impl TableProvider for Spans {
         &self,
         filters: &[&Expr],
     ) -> Result<Vec<TableProviderFilterPushDown>> {
-        let on_input = |filter: &Expr| filter.column_refs().iter().any(|c| c.name == INPUT);
         Ok(filters
             .iter()
-            .map(|filter| match on_input(filter) {
-                true => TableProviderFilterPushDown::Unsupported,
-                false => TableProviderFilterPushDown::Inexact,
+            .map(|filter| match Words::parse(filter) {
+                Some(_) => TableProviderFilterPushDown::Exact,
+                None if on_input(filter) => TableProviderFilterPushDown::Unsupported,
+                None => TableProviderFilterPushDown::Inexact,
             })
             .collect())
     }
@@ -322,7 +417,23 @@ impl TableProvider for Spans {
         filters: &[Expr],
         limit: Option<usize>,
     ) -> Result<Arc<dyn ExecutionPlan>> {
-        let steps = self.steps.scan(state, projection, filters, limit).await?;
+        let (mut words, mut others) = (Vec::new(), Vec::new());
+        for filter in filters {
+            match Words::parse(filter) {
+                Some(found) => words.push(found),
+                None if on_input(filter) => return internal_err!("Cannot apply {filter} here"),
+                None => others.push(filter.clone()),
+            }
+        }
+        // The reader could count skipped steps towards the limit.
+        let limit = limit.filter(|_| words.is_empty());
+        let mut steps = self.steps.scan(state, projection, &others, limit).await?;
+        if !words.is_empty() {
+            // Search first. Then read only the steps that match.
+            let search = self.search.clone();
+            let find = move || search.find(&Words::All(words));
+            steps = self.search.restrict(steps, &blocking(find).await?)?;
+        }
         // Most questions never touch the inputs. Leave those plans alone.
         if steps.schema().index_of(PIECES).is_err() {
             return Ok(steps);

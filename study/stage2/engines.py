@@ -6,6 +6,7 @@ starts when we send the query and stops when we have read the last byte.
 import hashlib
 import http.client
 import json
+import socket
 import subprocess
 import time
 import urllib.parse
@@ -82,15 +83,33 @@ class ClickHouse:
         self.http.close()
 
 
+def tcp_pair():
+    """Two ends of one local TCP connection."""
+    with socket.create_server(('127.0.0.1', 0)) as server:
+        ours = socket.create_connection(server.getsockname())
+        theirs, _ = server.accept()
+    for end in ours, theirs:
+        end.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    return ours, theirs
+
+
 class Tracestore:
-    def __init__(self, binary, store, iceberg=None, control=None):
+    def __init__(self, binary, store, iceberg=None, control=None, connection='pipe'):
         extra = [f'--iceberg={iceberg}'] if iceberg else []
         extra += [f'--control={control}'] if control else []
-        self.process = subprocess.Popen([binary, '--store', store, 'serve', *extra],
-                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        command = [binary, '--store', store, 'serve', *extra]
+        if connection == 'pipe':
+            self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+            self.requests, self.answers = self.process.stdin, self.process.stdout
+        else:
+            # ClickHouse answers over local TCP. Give tracestore the same kind of connection.
+            ours, theirs = tcp_pair()
+            with ours, theirs:
+                self.process = subprocess.Popen(command, stdin=theirs, stdout=theirs)
+                self.requests, self.answers = ours.makefile('wb'), ours.makefile('rb')
 
     def line(self):
-        line = self.process.stdout.readline()
+        line = self.answers.readline()
         if not line:
             raise RuntimeError(f'tracestore stopped with exit code {self.stop()}')
         return line
@@ -99,10 +118,10 @@ class Tracestore:
         request = json.dumps({'sql': sql, 'params': params, 'format': 'tsv' if text else 'null'})
         parts = []
         start = time.perf_counter()
-        self.process.stdin.write(request.encode() + b'\n')
-        self.process.stdin.flush()
+        self.requests.write(request.encode() + b'\n')
+        self.requests.flush()
         while length := int(self.line()):
-            parts.append(self.process.stdout.read(length))
+            parts.append(self.answers.read(length))
         status = json.loads(self.line())
         elapsed = time.perf_counter() - start
         if 'error' in status:
@@ -118,8 +137,8 @@ class Tracestore:
         return next(int(line.split()[1]) * 1024 for line in status.splitlines() if line.startswith('VmHWM'))
 
     def stop(self):
-        self.process.stdin.close()
-        self.process.stdout.close()
+        self.requests.close()
+        self.answers.close()
         return self.process.wait()
 
     def close(self):

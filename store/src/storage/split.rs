@@ -61,6 +61,7 @@ fn pieces(body: &str) -> Option<Vec<&str>> {
 #[cfg(test)]
 mod tests {
     use super::split;
+    use crate::functions::has_token;
 
     #[test]
     fn cuts_after_each_message() {
@@ -114,5 +115,39 @@ mod tests {
             }
             assert_eq!(split(&text).concat(), text);
         }
+    }
+
+    /// Searches look at one piece at a time. That is only right if no word crosses a cut.
+    #[test]
+    fn a_word_never_crosses_a_cut() {
+        let parts = [
+            "[", "]", "{", "}", ",", "\"", "\\", " ", "\n", "é", "1", "ab", "a", "b", "東",
+        ];
+        let mut seed = 11u64;
+        let mut cuts = 0;
+        for length in 0..50_000 {
+            let mut text = String::from("[");
+            for _ in 0..length % 17 {
+                seed = seed
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
+                text.push_str(parts[(seed >> 33) as usize % parts.len()]);
+            }
+            if length % 2 == 0 {
+                text.push(']');
+            }
+            let pieces = split(&text);
+            cuts += pieces.len() - 1;
+            for piece in &pieces[1..] {
+                let first = piece.bytes().next();
+                assert!(first.is_none_or(|b| b" \t\r\n,]".contains(&b)), "{text}");
+            }
+            for word in ["a", "b", "ab", "1", "1a"] {
+                let find = memchr::memmem::Finder::new(word);
+                let has = |text: &str| has_token(text.as_bytes(), &find, word.len());
+                assert_eq!(has(&text), pieces.iter().any(|p| has(p)), "{word} in {text}");
+            }
+        }
+        assert!(cuts > 10_000);
     }
 }

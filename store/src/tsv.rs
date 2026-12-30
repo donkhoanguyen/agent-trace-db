@@ -71,13 +71,26 @@ fn write_value(column: &ArrayRef, row: usize, out: &mut Vec<u8>) -> Result<()> {
     Ok(())
 }
 
+/// Write text in blocks. Most blocks need no escape, and the compiler checks a whole
+/// block with a few vector instructions.
 fn write_text(text: &[u8], out: &mut Vec<u8>) {
+    let mut blocks = text.chunks_exact(32);
+    for block in &mut blocks {
+        // This also catches \x0b, which needs no escape. write_block handles that.
+        let special = block.iter().fold(false, |found, b| {
+            found | (*b == 0) | (*b == b'\'') | (*b == b'\\') | (b.wrapping_sub(8) < 6)
+        });
+        match special {
+            true => write_block(block, out),
+            false => out.extend_from_slice(block),
+        }
+    }
+    write_block(blocks.remainder(), out);
+}
+
+fn write_block(text: &[u8], out: &mut Vec<u8>) {
     let mut start = 0;
     for (i, byte) in text.iter().enumerate() {
-        // Every character that needs an escape is below ' ' or is one of these two.
-        if *byte > b'\'' && *byte != b'\\' {
-            continue;
-        }
         let code = match byte {
             b'\x08' => b'b',
             b'\x0c' => b'f',
@@ -165,5 +178,20 @@ mod tests {
             String::from_utf8(out).unwrap(),
             "a\\tb\\n\\\\ \\'é\\'\\0\\r\\b\\f\u{1}"
         );
+    }
+
+    /// Every byte value at every place in and around a block.
+    #[test]
+    fn long_text_uses_the_same_escapes_as_short_text() {
+        for byte in 0..=255u8 {
+            for at in 0..70 {
+                let mut text = [b'x'; 70];
+                text[at] = byte;
+                let (mut long, mut short) = (Vec::new(), Vec::new());
+                write_text(&text, &mut long);
+                write_block(&text, &mut short);
+                assert_eq!(long, short);
+            }
+        }
     }
 }
