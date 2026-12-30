@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Load all public AgentLogs events. Keep the 32 sample files for the smaller test."""
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import hashlib
+import os
+import shutil
+import subprocess
+import time
+
+os.chdir(Path(__file__).resolve().parents[1])
+root = Path('.local/input/agentlogs')
+root.mkdir(parents=True, exist_ok=True)
+rev = '25549ec57745fdf174620c1e75d7fd02d9c4dc22'
+url = f'https://huggingface.co/datasets/risenlab/agentlogs/resolve/{rev}/agent_session_logs'
+files = [line.split() for line in Path('datasets/agentlogs-full.sha256').read_text().splitlines()]
+if len(files) != 505 or any(n != f'part_{i:05}_of_00505.parquet' for i, (_, n) in enumerate(files)):
+    raise ValueError('Incomplete AgentLogs manifest')
+
+
+def query(sql, *flags):
+    return subprocess.check_output(['scripts/ch', '--receive_timeout=5400', '-q', sql, *flags], text=True).strip()
+
+
+def fetch(item):
+    sha, name = item
+    path = root / name
+    new = not path.exists()
+    temp = path.with_suffix('.part') if new else path
+    if new:
+        subprocess.run(['curl', '-fsSL', '--retry', '5', '--max-time', '300',
+                        f'{url}/{name}', '-o', temp], check=True)
+    with temp.open('rb') as f:
+        if hashlib.file_digest(f, 'sha256').hexdigest() != sha:
+            raise ValueError(name)
+    if new:
+        temp.rename(path)
+    return path, new
+
+
+# Keep the previous study intact. The running count lets a stopped load resume
+# at a complete file boundary. Each file except the last contains 150,000 rows.
+query('CREATE DATABASE IF NOT EXISTS tracedb')
+ddl = Path('study/agentlogs.sql').read_text().replace('study_', 'full_')
+query(ddl.replace('CREATE TABLE ', 'CREATE TABLE IF NOT EXISTS '))
+insert = Path('study/entries.sql').read_text().replace('study_session', 'full_session')
+rows = int(query('SELECT count() FROM tracedb.full_session'))
+per_file = 150000
+total = 75631136
+start, extra = divmod(rows, per_file)
+if rows != total and (extra or rows > total or start % 10):
+    raise ValueError('Partial import, check full_session before restarting')
+if rows == total:
+    start = len(files)
+with ThreadPoolExecutor(max_workers=5) as pool:
+    for i in range(start, len(files), 10):
+        if shutil.disk_usage(root).free < 12 * 2**30:
+            raise SystemExit('Less than 12 GiB free')
+        batch = list(pool.map(fetch, files[i:i+10]))
+        pattern = 'agentlogs/{' + ','.join(p.name for p, _ in batch) + '}'
+        if len(batch) == 1:
+            pattern = 'agentlogs/' + batch[0][0].name
+        param = '--param_shard=' + pattern
+        count = int(query('SELECT count() FROM file({shard:String}, Parquet)', param))
+        if i + len(batch) < len(files) and count != len(batch) * per_file:
+            raise ValueError('Unexpected file size')
+        query(insert, param)
+        rows += count
+        if int(query('SELECT count() FROM tracedb.full_session')) != rows:
+            raise ValueError('Unexpected row count')
+        for path, new in batch:
+            if new:
+                path.unlink()
+        print(i + len(batch), 'files loaded,', rows, 'events', flush=True)
+
+if rows != total:
+    raise ValueError('Unexpected AgentLogs total')
+with open('study/finish-agentlogs.sql') as sql:
+    subprocess.run(['scripts/ch'], stdin=sql, check=True)
+
+def merge(table):
+    # A background merge may already have reserved the scratch space.
+    # ClickHouse can also report success for OPTIMIZE without doing a merge.
+    deadline = time.monotonic() + 10800
+    while True:
+        parts, actual, size = map(int, query(f"""
+            SELECT count(), sum(rows), sum(bytes_on_disk) FROM system.parts
+            WHERE active AND database='tracedb' AND table='{table}'""").split())
+        if actual != total:
+            raise ValueError(f'Unexpected row count in {table}: {actual}')
+        if parts == 1:
+            return
+        if time.monotonic() > deadline:
+            raise TimeoutError(f'Check free space and system.merges for {table}')
+        busy = query(f"SELECT count() FROM system.merges WHERE database='tracedb' AND table='{table}'")
+        free = int(query("SELECT unreserved_space FROM system.disks WHERE name='default'"))
+        if busy == '0' and free > 2 * size:
+            query(f'OPTIMIZE TABLE tracedb.{table} FINAL')
+        time.sleep(30)
+
+
+merge('full_session')
+# A restart after the copy should only finish the merge. Never append to a
+# partial copy or delete a table that already contains all the events.
+model_rows = int(query('SELECT count() FROM tracedb.full_model'))
+if model_rows != total:
+    if model_rows:
+        raise ValueError('Incomplete full_model. Check the failed copy before rebuilding it.')
+    query('INSERT INTO tracedb.full_model SELECT * FROM tracedb.full_session '
+          'SETTINGS max_threads=2, max_insert_threads=1')
+merge('full_model')
