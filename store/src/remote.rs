@@ -45,8 +45,10 @@ impl Place {
         let endpoint = ["AWS_ENDPOINT_URL_S3", "AWS_ENDPOINT_URL", "AWS_ENDPOINT"]
             .iter()
             .find_map(|name| std::env::var(name).ok());
-        if endpoint.is_some_and(|address| address.starts_with("http://")) {
-            settings = settings.with_allow_http(true);
+        if let Some(address) = endpoint {
+            settings = settings
+                .with_allow_http(address.starts_with("http://"))
+                .with_endpoint(address);
         }
         let client = Arc::new(settings.build()?);
         Self::remote(&url, client)
@@ -142,8 +144,15 @@ fn read_only<T>() -> object_store::Result<T> {
 impl ObjectStore for Fixed {
     async fn get_opts(&self, key: &Key, options: GetOptions) -> object_store::Result<GetResult> {
         // A plain question about the file, with no version or condition.
-        let plain = GetOptions::new().with_head(true);
-        if options.head && options.range.is_none() && options.version == plain.version {
+        if options.head
+            && options.range.is_none()
+            && options.version.is_none()
+            && options.if_match.is_none()
+            && options.if_none_match.is_none()
+            && options.if_modified_since.is_none()
+            && options.if_unmodified_since.is_none()
+            && options.extensions.is_empty()
+        {
             let known = self.known.lock().expect("no panic here").get(key).cloned();
             let meta = match known {
                 Some(meta) => meta,

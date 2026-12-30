@@ -259,6 +259,12 @@ async fn many_clients_get_whole_answers_and_errors_have_a_status() -> Result<()>
     for answer in answers {
         assert_eq!(answer?, (200, expected.clone()));
     }
+    for statement in [
+        "DROP TABLE spans",
+        "SET datafusion.execution.target_partitions = 1",
+    ] {
+        assert_eq!(ask(&address, statement).await?.0, 400);
+    }
     let (status, message) = ask(&address, "SELECT nothing FROM spans").await?;
     assert_eq!(status, 400, "{message}");
     assert_eq!(ask(&address, "SELECT 1").await?, (200, "1\n".into()));

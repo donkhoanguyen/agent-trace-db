@@ -47,6 +47,11 @@ pub async fn listen(store: Live, address: SocketAddr, limits: Limits) -> Result<
         address.ip().is_loopback(),
         "The server has no login. Use an address such as 127.0.0.1"
     );
+    ensure!(limits.queries > 0, "At least one query must be able to run");
+    ensure!(
+        limits.queries.saturating_add(limits.waiting) <= Semaphore::MAX_PERMITS,
+        "The query and waiting limits are too large"
+    );
     let listener = TcpListener::bind(address)
         .await
         .with_context(|| address.to_string())?;
@@ -82,10 +87,16 @@ async fn answer(State(server): State<Server>, body: Bytes) -> Response {
             "The server is shutting down",
         );
     };
-    let request: Request = match serde_json::from_slice(&body) {
+    let mut request: Request = match serde_json::from_slice(&body) {
         Ok(request) => request,
         Err(error) => return refuse(StatusCode::BAD_REQUEST, &error.to_string()),
     };
+    // A client must not change the shared session or write a file with COPY.
+    request.options = request
+        .options
+        .with_allow_ddl(false)
+        .with_allow_dml(false)
+        .with_allow_statements(false);
     // Steps can arrive while we run. This query keeps the parts that it starts with.
     let latest = server.store.lock().await.latest().await;
     let ctx = match latest {

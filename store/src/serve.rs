@@ -6,7 +6,7 @@
 //! runs the whole query but sends no rows, like ClickHouse's `FORMAT Null`.
 use anyhow::{Result, bail};
 use datafusion::common::ScalarValue;
-use datafusion::prelude::SessionContext;
+use datafusion::prelude::{SQLOptions, SessionContext};
 use futures::{StreamExt, stream::BoxStream};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -19,6 +19,8 @@ use crate::tsv;
 #[derive(Deserialize)]
 pub struct Request {
     sql: String,
+    #[serde(skip)]
+    pub(crate) options: SQLOptions,
     #[serde(default)]
     params: BTreeMap<String, Value>,
     #[serde(default)]
@@ -78,7 +80,7 @@ pub async fn chunks(
             },
         ));
     }
-    let batches = tables::query(ctx, &request.sql, &params)
+    let batches = tables::query_with_options(ctx, &request.sql, &params, request.options)
         .await?
         .execute_stream()
         .await?;

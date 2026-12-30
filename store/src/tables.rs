@@ -16,7 +16,7 @@ use datafusion::datasource::listing::{
 };
 use datafusion::execution::SessionStateBuilder;
 use datafusion::execution::runtime_env::RuntimeEnvBuilder;
-use datafusion::prelude::{SessionConfig, SessionContext, ident};
+use datafusion::prelude::{SQLOptions, SessionConfig, SessionContext, ident};
 use futures::{Stream, StreamExt};
 use std::collections::HashMap;
 use std::fs::File;
@@ -285,7 +285,16 @@ pub async fn query(
     sql: &str,
     params: &[(String, ScalarValue)],
 ) -> Result<DataFrame> {
-    let frame = ctx.sql(sql).await?;
+    query_with_options(ctx, sql, params, SQLOptions::new()).await
+}
+
+pub(crate) async fn query_with_options(
+    ctx: &SessionContext,
+    sql: &str,
+    params: &[(String, ScalarValue)],
+    options: SQLOptions,
+) -> Result<DataFrame> {
+    let frame = ctx.sql_with_options(sql, options).await?;
     if params.is_empty() {
         return Ok(frame);
     }

@@ -227,7 +227,11 @@ async fn main() -> Result<()> {
         control,
     } = &cli.command
     {
-        let ctx = tables::limited_session(memory_mb << 20)?;
+        ensure!(*memory_mb > 0, "The memory limit must be positive");
+        let bytes = memory_mb
+            .checked_mul(1 << 20)
+            .ok_or_else(|| anyhow::anyhow!("The memory limit is too large"))?;
+        let ctx = tables::limited_session(bytes)?;
         if let Some(path) = control {
             tables::add_place(&ctx, &Place::open(path)?, "control_").await?;
         }
