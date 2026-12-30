@@ -27,7 +27,7 @@ def check_all():
         expected = None
         for label, table in tables.items():
             counts = query('SELECT uniqExact({key:Identifier}), count() FROM tracedb.{table:Identifier}',
-                           key=key, table=table)
+                           key=key, table=table).strip()
             result = digest(sql, dict(table=table, key=key), ['--max_local_read_bandwidth=62914560', '--receive_timeout=3600'], f'{tag}/{name}/{label}').hex()
             if expected is not None and (counts, result) != expected:
                 raise ValueError(f'Run mismatch in {table}')
