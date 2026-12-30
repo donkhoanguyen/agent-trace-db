@@ -14,9 +14,11 @@ target/debug/tracedb benchmark --runs 30 --scan > "$out/exgentic-summary.tsv" 2>
 run=$(awk '/^Run / {print $2}' "$out/run.log")
 scripts/ch --param_run="$run" < sql/measurements.sql > "$out/exgentic.tsv"
 echo "Checked 30 repeats of the original ClickHouse tests"
-for name in study swe-1 swe-2 swe-3 all; do
+for name in study swe-1 swe-2 swe-3; do
     echo "Running $name"
     python3 -B study/full.py "${name%-*}" > "$out/$name.tsv"
     .local/bin/clickhouse local --input-format TSVWithNames --queries-file study/summary.sql \
         < "$out/$name.tsv" > "$out/$name-summary.tsv"
 done
+echo "Checking every run"
+python3 -B study/full.py all > "$out/all.tsv"

@@ -1,9 +1,10 @@
 """Repeat the original lookup tests or check every saved row, one group per run."""
 import argparse
+import time
 from itertools import chain
 
 from queries import EXG, analytics, lookups
-from run import measure, query
+from run import digest, measure, query
 from swe import cases
 
 LOGS = {'session': 'full_session', 'model': 'full_model'}
@@ -18,15 +19,20 @@ def check_all():
                     groupBitXor(sipHash64(tuple(*)))
              FROM tracedb.{table:Identifier} GROUP BY {key:Identifier}
              ORDER BY {key:Identifier}"""
+    print('dataset\tlayout\truns\trows\tsha256_of_ordered_run_checks')
+    tag = f'check-{time.time_ns()}'
     for name, key, tables in [('exgentic', 'trace_id', EXG),
                               ('agentlogs', 'session_id', LOGS),
                               ('swe', 'run_id', SWE)]:
-        count = int(query('SELECT uniqExact({key:Identifier}) FROM tracedb.{table:Identifier}',
-                          key=key, table=next(iter(tables.values()))))
-        yield name, 'all', 0, count, {
-            label: (sql, dict(table=table, key=key), [])
-            for label, table in tables.items()
-        }
+        expected = None
+        for label, table in tables.items():
+            counts = query('SELECT uniqExact({key:Identifier}), count() FROM tracedb.{table:Identifier}',
+                           key=key, table=table)
+            result = digest(sql, dict(table=table, key=key), [], f'{tag}/{name}/{label}').hex()
+            if expected is not None and (counts, result) != expected:
+                raise ValueError(f'Run mismatch in {table}')
+            expected = counts, result
+            print(name, label, counts, result, sep='\t', flush=True)
 
 
 if __name__ == '__main__':
@@ -38,4 +44,4 @@ if __name__ == '__main__':
     elif mode == 'swe':
         measure(cases(SWE))
     else:
-        measure(check_all())
+        check_all()
