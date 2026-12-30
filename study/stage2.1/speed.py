@@ -47,6 +47,8 @@ def main():
     parser.add_argument('--repeats', type=int, default=3, help='timed repeats after the warmup')
     args = parser.parse_args()
 
+    if min(args.traces, args.repeats) < 1:
+        parser.error('--traces and --repeats must be positive')
     server = ClickHouse(args.port)
     engines = {
         'clickhouse': server,
@@ -65,6 +67,27 @@ def main():
                        clickhouse=server.query('SELECT version()').strip(), words={},
                        repeats=args.repeats, load_before=os.getloadavg())
     args.out.mkdir(parents=True)
+    if 'newest' in args.parts:
+        # Open the part and plan an unrelated query before timing the first word.
+        with (args.out / 'first.tsv').open('w') as f:
+            out = csv.writer(f, delimiter='\t', lineterminator='\n')
+            out.writerow(['word', 'repeat', 'first_ms', 'next_ms'])
+            for word in args.words:
+                params = dict(text=word, limit=20)
+                expected = server.run(clickhouse('token', 'spans_trace', ''), params)
+                for repeat in range(args.repeats):
+                    fresh = Tracestore(args.after, args.new_store)
+                    try:
+                        fresh.run('SELECT 1', {})
+                        times = []
+                        for _ in range(2):
+                            result = fresh.run(datafusion('token', 'spans'), params)
+                            if result.digest != expected.digest:
+                                raise ValueError(f'Wrong first search for {word}')
+                            times.append(f'{result.ms:.3f}')
+                        out.writerow([word, repeat + 1, *times])
+                    finally:
+                        fresh.close()
     with (args.out / 'measurements.tsv').open('w') as f:
         out = csv.writer(f, delimiter='\t', lineterminator='\n')
         out.writerow(bench.FIELDS)
