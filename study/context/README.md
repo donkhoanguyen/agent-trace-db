@@ -4,7 +4,7 @@ An agent often sends the whole conversation again with each request. This experi
 
 It measures text. It can't tell you whether an action was wasted. A repeated input could be a retry, a normal request or the same call recorded twice.
 
-There are no results here yet. We have only checked the code on small made-up inputs.
+See the [results and limits of the comparison](../../results/context/README.md).
 
 ## What we count
 
@@ -86,12 +86,26 @@ Compare `total_bytes` for the same codec. A codec is a compression method. `tota
 
 As a check, the two `raw` totals should be close to the `trace` rows in [codecs.tsv](../../results/full/codecs.tsv): 408,513,364 bytes for LZ4 and 69,464,268 for ZSTD level 3.
 
-The script uses `clickhouse local` in a temporary folder and deletes it when it exits. It refuses more than 2 GB of input. It also refuses to start without free space equal to four times the input, or about 6.1 GB for the sample.
+The script uses `clickhouse local` in a temporary folder and removes the folder on exit. Sample mode accepts up to 2 GB of input. It checks for at least four times the input size in free space, or about 6.1 GB for this sample.
+
+## Rebuild all recorded inputs
+
+Full mode requires the exact totals below and at least 20.9 GB free. It skips writing a second copy of the original text. Compare the output with the two `trace` rows in the [Stage 1 full compression test](../../results/full/codecs-all.tsv). To repeat that baseline, run `python3 -B study/codecs.py --full`.
+
+```sh
+set -o pipefail
+mkdir -p .local/context
+scripts/ch --param_table=spans_trace --param_parts=1 < study/context/inputs.sql |
+  python3 -B study/context/prototype.py --full --expect 626278 335077 20898018014 \
+    --work .local/context > .local/context/full-sizes.tsv
+```
+
+Both modes count compressed column bytes. The message lists use differences between consecutive IDs before compression. Both methods use ZSTD for the ID columns. The presence flag uses the ClickHouse default. Small pieces can fill larger compression blocks than they would with default settings. The comparison measures the combined effect of these choices.
 
 ## What the results can't show
 
 - **Useful work.** Repeated text doesn't mean an agent repeated an action, or that the action was unnecessary.
 - **What the provider received.** We compare recorded inputs. The source format has fields for inputs that the publisher rebuilt. Our tables don't keep those fields, so we can't separate rebuilt inputs from original recordings.
 - **Provider cache savings.** Token caches follow their own rules. Shared bytes don't prove a cache hit.
-- **The same saving on all data.** The sample contains one sixteenth of the runs. More runs give `shared` more chances to find repeats.
+- **The same saving on all data.** The full test covers one data set. Other agents may send less history.
 - **A finished database design.** We don't time reads or writes, or test deletes. The totals exclude run IDs, indexes, marks and the hashes used for checking. Finding repeats while loading also uses memory.
