@@ -74,7 +74,19 @@ mod tests {
 
     #[test]
     fn keeps_other_text_whole() {
-        for text in ["", " ", "[", "[ ]", "[]", "text", "{\"a\": 1}", "[1, 2", "[1] x", "[1}, 2]", "[\"a\\"] {
+        for text in [
+            "",
+            " ",
+            "[",
+            "[ ]",
+            "[]",
+            "text",
+            "{\"a\": 1}",
+            "[1, 2",
+            "[1] x",
+            "[1}, 2]",
+            "[\"a\\",
+        ] {
             assert_eq!(split(text), [text]);
         }
     }
@@ -88,12 +100,16 @@ mod tests {
     /// Random punctuation, including broken lists, must survive a round trip.
     #[test]
     fn joining_restores_any_text() {
-        let parts = ["[", "]", "{", "}", ",", "\"", "\\", " ", "\n", "é", "1", "東"];
+        let parts = [
+            "[", "]", "{", "}", ",", "\"", "\\", " ", "\n", "é", "1", "東",
+        ];
         let mut seed = 7u64;
         for length in 0..20_000 {
             let mut text = String::from(if length % 3 == 0 { "" } else { "[" });
             for _ in 0..length % 23 {
-                seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                seed = seed
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
                 text.push_str(parts[(seed >> 33) as usize % parts.len()]);
             }
             assert_eq!(split(&text).concat(), text);

@@ -31,37 +31,59 @@ pub struct Snapshot {
 impl Snapshot {
     /// The path must name one metadata file, so the snapshot cannot change.
     pub async fn open(metadata: &Path) -> Result<Self> {
-        let path = metadata.canonicalize().with_context(|| metadata.display().to_string())?;
+        let path = metadata
+            .canonicalize()
+            .with_context(|| metadata.display().to_string())?;
         let name = TableIdent::from_strs(["tracedb", "snapshot"])?;
         let io = FileIO::new_with_fs();
         let location = format!("file://{}", path.display());
         let table = StaticTable::from_metadata_file(&location, name.clone(), io.clone()).await?;
         let table = table.into_table();
-        let id = table.metadata().current_snapshot().context("The table is empty")?.snapshot_id();
+        let id = table
+            .metadata()
+            .current_snapshot()
+            .context("The table is empty")?
+            .snapshot_id();
         let files = data_files(&table, id).await?;
         let (table, corrected) = match with_utc_times(table.metadata(), &files)? {
-            Some((metadata, columns)) => {
-                (StaticTable::from_metadata(metadata, name, io).await?.into_table(), columns)
-            }
+            Some((metadata, columns)) => (
+                StaticTable::from_metadata(metadata, name, io)
+                    .await?
+                    .into_table(),
+                columns,
+            ),
             None => (table, Vec::new()),
         };
-        Ok(Self { table, id, files, corrected })
+        Ok(Self {
+            table,
+            id,
+            files,
+            corrected,
+        })
     }
 
     /// The table as iceberg-rust's DataFusion integration reads it.
     pub async fn provider(&self) -> Result<Arc<dyn TableProvider>> {
         let table = self.table.clone();
         let inner = IcebergStaticTableProvider::try_new_from_table_snapshot(table, self.id).await?;
-        Ok(Arc::new(CheckedFilters { inner, keep: self.corrected.clone() }))
+        Ok(Arc::new(CheckedFilters {
+            inner,
+            keep: self.corrected.clone(),
+        }))
     }
 
     /// Every row, one file after another. The builder checks the order.
     pub async fn rows(&self) -> Result<impl Stream<Item = Result<RecordBatch>> + Unpin + use<>> {
         let scan = self.table.scan().snapshot_id(self.id).build()?;
         let tasks: Vec<FileScanTask> = scan.plan_files().await?.try_collect().await?;
-        let mut tasks: HashMap<String, FileScanTask> =
-            tasks.into_iter().map(|task| (task.data_file_path().to_owned(), task)).collect();
-        ensure!(tasks.len() == self.files.len(), "The scan and the snapshot list different files");
+        let mut tasks: HashMap<String, FileScanTask> = tasks
+            .into_iter()
+            .map(|task| (task.data_file_path().to_owned(), task))
+            .collect();
+        ensure!(
+            tasks.len() == self.files.len(),
+            "The scan and the snapshot list different files"
+        );
         let tasks = self
             .files
             .iter()
@@ -104,7 +126,11 @@ impl TableProvider for CheckedFilters {
     ) -> datafusion::common::Result<Vec<TableProviderFilterPushDown>> {
         let mut answers = self.inner.supports_filters_pushdown(filters)?;
         for (filter, answer) in filters.iter().zip(&mut answers) {
-            if filter.column_refs().iter().any(|column| self.keep.contains(&column.name)) {
+            if filter
+                .column_refs()
+                .iter()
+                .any(|column| self.keep.contains(&column.name))
+            {
                 *answer = TableProviderFilterPushDown::Unsupported;
             }
         }
@@ -124,7 +150,10 @@ impl TableProvider for CheckedFilters {
 
 async fn data_files(table: &Table, id: i64) -> Result<Vec<String>> {
     let snapshot = table.metadata().snapshot_by_id(id).context("snapshot")?;
-    let run = table.current_schema_ref().field_id_by_name("trace_id").context("trace_id")?;
+    let run = table
+        .current_schema_ref()
+        .field_id_by_name("trace_id")
+        .context("trace_id")?;
     let list = table.manifest_list_reader(snapshot).load().await?;
     let mut files = Vec::new();
     for manifest in list.entries() {
@@ -135,7 +164,10 @@ async fn data_files(table: &Table, id: i64) -> Result<Vec<String>> {
                 file.content_type() == DataContentType::Data,
                 "Snapshots with deleted rows are not supported"
             );
-            let first = file.lower_bounds().get(&run).map(|bound| bound.literal().clone());
+            let first = file
+                .lower_bounds()
+                .get(&run)
+                .map(|bound| bound.literal().clone());
             let Some(PrimitiveLiteral::String(first)) = first else {
                 bail!("{} does not record its smallest run ID", file.file_path());
             };
@@ -162,18 +194,27 @@ fn with_utc_times(
         .collect();
     let mut utc: Option<Vec<i32>> = None;
     for path in files {
-        let file = File::open(path.strip_prefix("file://").unwrap_or(path)).context(path.clone())?;
+        let file =
+            File::open(path.strip_prefix("file://").unwrap_or(path)).context(path.clone())?;
         let footer = ArrowReaderMetadata::load(&file, ArrowReaderOptions::new())?;
         let mut found = Vec::new();
         for field in footer.schema().fields() {
-            let id = field.metadata().get(PARQUET_FIELD_ID_META_KEY).map(|id| id.parse::<i32>());
-            if let (Some(id), DataType::Timestamp(_, Some(_))) = (id.transpose()?, field.data_type()) {
+            let id = field
+                .metadata()
+                .get(PARQUET_FIELD_ID_META_KEY)
+                .map(|id| id.parse::<i32>());
+            if let (Some(id), DataType::Timestamp(_, Some(_))) =
+                (id.transpose()?, field.data_type())
+            {
                 found.extend(plain.contains(&id).then_some(id));
             }
         }
         found.sort();
         let same = utc.as_ref().is_none_or(|earlier| *earlier == found);
-        ensure!(same, "{path} uses another time zone setting than the other files");
+        ensure!(
+            same,
+            "{path} uses another time zone setting than the other files"
+        );
         utc = Some(found);
     }
     let utc = utc.unwrap_or_default();
@@ -189,6 +230,9 @@ fn with_utc_times(
         }
     }
     let schema = metadata.current_schema();
-    let names = utc.iter().filter_map(|id| Some(schema.field_by_id(*id)?.name.clone())).collect();
+    let names = utc
+        .iter()
+        .filter_map(|id| Some(schema.field_by_id(*id)?.name.clone()))
+        .collect();
     Ok(Some((serde_json::from_value(json)?, names)))
 }

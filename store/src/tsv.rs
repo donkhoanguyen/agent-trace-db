@@ -9,13 +9,21 @@ use datafusion::arrow::record_batch::RecordBatch;
 use std::io::Write;
 
 pub fn write_header(batch: &datafusion::arrow::datatypes::Schema, out: &mut Vec<u8>) {
-    let names: Vec<_> = batch.fields().iter().map(|field| field.name().as_str()).collect();
+    let names: Vec<_> = batch
+        .fields()
+        .iter()
+        .map(|field| field.name().as_str())
+        .collect();
     out.extend_from_slice(names.join("\t").as_bytes());
     out.push(b'\n');
 }
 
 pub fn write_rows(batch: &RecordBatch, out: &mut Vec<u8>) -> Result<()> {
-    let columns = batch.columns().iter().map(simplify).collect::<Result<Vec<_>>>()?;
+    let columns = batch
+        .columns()
+        .iter()
+        .map(simplify)
+        .collect::<Result<Vec<_>>>()?;
     for row in 0..batch.num_rows() {
         for (i, column) in columns.iter().enumerate() {
             if i > 0 {
@@ -54,9 +62,10 @@ fn write_value(column: &ArrayRef, row: usize, out: &mut Vec<u8>) -> Result<()> {
             x if x != 0.0 && !(1e-6..1e21).contains(&x.abs()) => write!(out, "{x:e}")?,
             x => write!(out, "{x}")?,
         },
-        DataType::Timestamp(TimeUnit::Microsecond, None) => {
-            write_time(column.as_primitive::<TimestampMicrosecondType>().value(row), out)?
-        }
+        DataType::Timestamp(TimeUnit::Microsecond, None) => write_time(
+            column.as_primitive::<TimestampMicrosecondType>().value(row),
+            out,
+        )?,
         other => bail!("Cannot print {other}"),
     }
     Ok(())
@@ -88,7 +97,10 @@ fn write_text(text: &[u8], out: &mut Vec<u8>) {
 
 /// Turn microseconds since 1970 into a UTC date and time.
 fn write_time(micros: i64, out: &mut Vec<u8>) -> Result<()> {
-    let (days, rest) = (micros.div_euclid(86_400_000_000), micros.rem_euclid(86_400_000_000));
+    let (days, rest) = (
+        micros.div_euclid(86_400_000_000),
+        micros.rem_euclid(86_400_000_000),
+    );
     // Count years from March so the leap day comes last.
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
@@ -101,7 +113,10 @@ fn write_time(micros: i64, out: &mut Vec<u8>) -> Result<()> {
     let year = yoe + era * 400 + i64::from(month <= 2);
     let (seconds, fraction) = (rest / 1_000_000, rest % 1_000_000);
     let (hour, minute, second) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
-    write!(out, "{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}.{fraction:06}")?;
+    write!(
+        out,
+        "{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}.{fraction:06}"
+    )?;
     Ok(())
 }
 
@@ -146,6 +161,9 @@ mod tests {
     fn text_uses_clickhouse_escapes() {
         let mut out = Vec::new();
         write_text("a\tb\n\\ 'é'\0\r\u{8}\u{c}\u{1}".as_bytes(), &mut out);
-        assert_eq!(String::from_utf8(out).unwrap(), "a\\tb\\n\\\\ \\'é\\'\\0\\r\\b\\f\u{1}");
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            "a\\tb\\n\\\\ \\'é\\'\\0\\r\\b\\f\u{1}"
+        );
     }
 }

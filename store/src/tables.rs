@@ -42,7 +42,10 @@ async fn parquet(
     let options = ListingOptions::new(Arc::new(ParquetFormat::default()))
         .with_session_config_options(state.config())
         .with_file_sort_order(vec![order.map(|name| col(name).sort(true, false)).to_vec()]);
-    let paths = paths.iter().map(ListingTableUrl::parse).collect::<Result<_, _>>()?;
+    let paths = paths
+        .iter()
+        .map(ListingTableUrl::parse)
+        .collect::<Result<_, _>>()?;
     let config = ListingTableConfig::new_with_multi_paths(paths).with_listing_options(options);
     let table = ListingTable::try_new(config.infer_schema(&state).await?)?;
     let cache = ctx.runtime_env().cache_manager.get_file_statistic_cache();
@@ -93,7 +96,9 @@ pub async fn query(
     if params.is_empty() {
         return Ok(frame);
     }
-    let values = params.iter().map(|(name, value)| (name.clone(), value.clone().into()));
+    let values = params
+        .iter()
+        .map(|(name, value)| (name.clone(), value.clone().into()));
     Ok(frame.with_param_values(ParamValues::Map(values.collect()))?)
 }
 
@@ -103,11 +108,15 @@ pub async fn verify(ctx: &SessionContext, snapshot: &Snapshot) -> Result<usize> 
     let ours = ctx.sql(sql).await?.execute_stream().await?;
     let rows = compare(snapshot.rows().await?, ours.map(|batch| Ok(batch?))).await?;
     let fields = SUMMARY.join(", ");
-    let sorted = |table| format!("SELECT {fields} FROM {table} ORDER BY start_time, trace_id, span_id");
+    let sorted =
+        |table| format!("SELECT {fields} FROM {table} ORDER BY start_time, trace_id, span_id");
     let full = ctx.sql(&sorted("spans")).await?.execute_stream().await?;
     let small = ctx.sql(&sorted("summary")).await?.execute_stream().await?;
     let short = compare(full.map(|batch| Ok(batch?)), small.map(|batch| Ok(batch?))).await?;
-    ensure!(short == rows, "The summary has {short} rows, expected {rows}");
+    ensure!(
+        short == rows,
+        "The summary has {short} rows, expected {rows}"
+    );
     Ok(rows)
 }
 
@@ -133,15 +142,31 @@ pub async fn compare(
         let rest = |batch: &Option<RecordBatch>| batch.as_ref().map_or(0, |b| b.num_rows());
         let length = rest(&a).min(rest(&b));
         if length == 0 {
-            ensure!(rest(&a) == rest(&b), "One side has more rows after row {rows}");
+            ensure!(
+                rest(&a) == rest(&b),
+                "One side has more rows after row {rows}"
+            );
             return Ok(rows);
         }
-        let (Some(x), Some(y)) = (&mut a, &mut b) else { bail!("no rows") };
-        ensure!(x.num_columns() == y.num_columns(), "The sides have different fields");
+        let (Some(x), Some(y)) = (&mut a, &mut b) else {
+            bail!("no rows")
+        };
+        ensure!(
+            x.num_columns() == y.num_columns(),
+            "The sides have different fields"
+        );
         for (i, field) in x.schema().fields().iter().enumerate() {
-            ensure!(field.name() == y.schema().field(i).name(), "Fields are in a different order");
+            ensure!(
+                field.name() == y.schema().field(i).name(),
+                "Fields are in a different order"
+            );
             let [p, q] = [&*x, &*y].map(|side| plain(&side.column(i).slice(0, length)));
-            ensure!(p? == q?, "{} differs in rows {rows} to {}", field.name(), rows + length);
+            ensure!(
+                p? == q?,
+                "{} differs in rows {rows} to {}",
+                field.name(),
+                rows + length
+            );
         }
         *x = x.slice(length, x.num_rows() - length);
         *y = y.slice(length, y.num_rows() - length);

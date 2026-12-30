@@ -57,10 +57,18 @@ async fn long_inputs_come_back_in_several_batches() -> Result<()> {
     store(steps(1, 10, 50_000), &out, true).await?;
     let ctx = session();
     add_store(&ctx, &out, "").await?;
-    let batches = ctx.sql("SELECT input_messages FROM spans").await?.collect().await?;
+    let batches = ctx
+        .sql("SELECT input_messages FROM spans")
+        .await?
+        .collect()
+        .await?;
     assert!(batches.len() > 1);
     let source = futures::stream::iter(steps(1, 50, 50_000).into_iter().map(Ok));
-    let ours = ctx.sql("SELECT * FROM spans").await?.execute_stream().await?;
+    let ours = ctx
+        .sql("SELECT * FROM spans")
+        .await?
+        .execute_stream()
+        .await?;
     assert_eq!(compare(source, ours.map(|batch| Ok(batch?))).await?, STEPS);
     Ok(())
 }
@@ -76,9 +84,11 @@ async fn plans_rebuild_only_when_asked_and_keep_run_order() -> Result<()> {
         let ctx = ctx.clone();
         async move { tsv(&ctx, &format!("EXPLAIN FORMAT INDENT {sql}")).await }
     };
-    let short = plan("SELECT count(*), sum(input_tokens) FROM spans WHERE operation = 'chat'").await;
+    let short =
+        plan("SELECT count(*), sum(input_tokens) FROM spans WHERE operation = 'chat'").await;
     assert!(!short.contains("RebuildExec"), "{short}");
-    let full = plan("SELECT * FROM spans WHERE trace_id = '0007' ORDER BY start_time, span_id").await;
+    let full =
+        plan("SELECT * FROM spans WHERE trace_id = '0007' ORDER BY start_time, span_id").await;
     assert!(full.contains("RebuildExec"), "{full}");
     assert!(!full.contains("SortExec"), "{full}");
     Ok(())

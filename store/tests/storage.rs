@@ -20,11 +20,16 @@ async fn every_field_survives() -> Result<()> {
     for (i, rows) in [1, 37, 5000].into_iter().enumerate() {
         let out = folder.path().join(i.to_string());
         let manifest = store(steps(RUNS, rows, 20), &out, true).await?;
-        assert_eq!((manifest.rows, manifest.runs), ((RUNS * STEPS) as u64, RUNS as u64));
+        assert_eq!(
+            (manifest.rows, manifest.runs),
+            ((RUNS * STEPS) as u64, RUNS as u64)
+        );
         assert!(manifest.piece_bytes * 5 < manifest.input_bytes);
         let ctx = session();
         add_store(&ctx, &out, "").await?;
-        let ours = ctx.sql("SELECT * FROM spans ORDER BY trace_id, start_time, span_id").await?;
+        let ours = ctx
+            .sql("SELECT * FROM spans ORDER BY trace_id, start_time, span_id")
+            .await?;
         let ours = ours.execute_stream().await?.map(|batch| Ok(batch?));
         let source = futures::stream::iter(steps(RUNS, 100, 20).into_iter().map(Ok));
         assert_eq!(compare(source, ours).await?, RUNS * STEPS);
@@ -43,9 +48,21 @@ async fn compare_finds_one_changed_value_and_a_missing_row() -> Result<()> {
     columns[3] = Arc::new(StringArray::from(names));
     changed[1] = RecordBatch::try_new(changed[1].schema(), columns)?;
     let changed = futures::stream::iter(changed.into_iter().map(Ok));
-    assert!(compare(source(), changed).await.unwrap_err().to_string().contains("name differs"));
+    assert!(
+        compare(source(), changed)
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("name differs")
+    );
     let short = futures::stream::iter(steps(2, 50, 1).into_iter().map(Ok));
-    assert!(compare(source(), short).await.unwrap_err().to_string().contains("more rows"));
+    assert!(
+        compare(source(), short)
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("more rows")
+    );
     Ok(())
 }
 
@@ -73,7 +90,11 @@ fn inputs(rows: &[(&str, &str)]) -> Vec<RecordBatch> {
     for (i, (run, input)) in rows.iter().enumerate() {
         let batch = steps(1, STEPS, 1)[0].slice(i, 1);
         let batch = with_column(&batch, "trace_id", Arc::new(StringArray::from(vec![*run])));
-        out.push(with_column(&batch, INPUT, Arc::new(StringArray::from(vec![*input]))));
+        out.push(with_column(
+            &batch,
+            INPUT,
+            Arc::new(StringArray::from(vec![*input])),
+        ));
     }
     out
 }
@@ -92,7 +113,11 @@ async fn column(ctx: &SessionContext, sql: &str) -> Result<Vec<String>> {
     let mut out = Vec::new();
     for batch in ctx.sql(sql).await?.collect().await? {
         let text = cast(batch.column(0), &DataType::Utf8)?;
-        out.extend(text.as_string::<i32>().iter().map(|value| value.unwrap().to_owned()));
+        out.extend(
+            text.as_string::<i32>()
+                .iter()
+                .map(|value| value.unwrap().to_owned()),
+        );
     }
     Ok(out)
 }
@@ -104,14 +129,19 @@ async fn a_run_stores_each_message_once_and_runs_share_nothing() -> Result<()> {
     let rows = inputs(&[("a", "[1, 2]"), ("a", "[1, 2, 3, 2]"), ("b", "[1, 2]")]);
     let manifest = store(rows, &out, true).await?;
     // `]` is a piece too, so the longer request adds only `, 3`.
-    let expected = ["a 0 [1", "a 1 , 2", "a 2 ]", "a 3 , 3", "b 4 [1", "b 5 , 2", "b 6 ]"];
+    let expected = [
+        "a 0 [1", "a 1 , 2", "a 2 ]", "a 3 , 3", "b 4 [1", "b 5 , 2", "b 6 ]",
+    ];
     let ctx = session();
     add_store(&ctx, &out, "").await?;
     let sql = "SELECT trace_id || ' ' || CAST(piece_id AS VARCHAR) || ' ' || text
                FROM pieces ORDER BY piece_id";
     assert_eq!(column(&ctx, sql).await?, expected);
     assert_eq!((manifest.pieces, manifest.piece_uses), (7, 11));
-    assert_eq!((manifest.inputs, manifest.input_bytes, manifest.piece_bytes), (3, 24, 15));
+    assert_eq!(
+        (manifest.inputs, manifest.input_bytes, manifest.piece_bytes),
+        (3, 24, 15)
+    );
     assert_eq!(Manifest::read(&out)?, manifest);
     Ok(())
 }
@@ -125,7 +155,13 @@ async fn piece_ranges_can_cross_pages_and_row_groups() -> Result<()> {
     let input = format!("[{}]", numbers.join(","));
     store(inputs(&[("a", &input)]), &out, true).await?;
     let file = PieceFile::open(&out.join("pieces.parquet"))?;
-    for want in [0..1, 2047..2049, 65_535..65_537, 60_000..140_000, last - 1..last + 1] {
+    for want in [
+        0..1,
+        2047..2049,
+        65_535..65_537,
+        60_000..140_000,
+        last - 1..last + 1,
+    ] {
         let text = file.read(want.clone())?;
         assert_eq!(text.len() as i64, want.end - want.start);
         for (id, text) in want.zip(text.iter()) {
@@ -152,9 +188,16 @@ async fn the_control_copy_keeps_whole_inputs() -> Result<()> {
     assert_eq!((manifest.pieces, manifest.piece_uses), (0, 0));
     let ctx = session();
     add_store(&ctx, &out, "").await?;
-    let ours = ctx.sql("SELECT * FROM spans").await?.execute_stream().await?;
+    let ours = ctx
+        .sql("SELECT * FROM spans")
+        .await?
+        .execute_stream()
+        .await?;
     let source = futures::stream::iter(steps(4, 50, 1).into_iter().map(Ok));
-    assert_eq!(compare(source, ours.map(|batch| Ok(batch?))).await?, 4 * STEPS);
+    assert_eq!(
+        compare(source, ours.map(|batch| Ok(batch?))).await?,
+        4 * STEPS
+    );
     Ok(())
 }
 
@@ -168,8 +211,16 @@ async fn missing_keys_and_finer_times_are_rejected() -> Result<()> {
     for (i, (name, values, message)) in [
         ("trace_id", none(), "trace_id is missing"),
         ("span_id", none(), "span_id is missing"),
-        ("start_time", time(TimeUnit::Microsecond), "start_time is missing"),
-        ("start_time", nanos.clone(), "start_time is finer than a microsecond"),
+        (
+            "start_time",
+            time(TimeUnit::Microsecond),
+            "start_time is missing",
+        ),
+        (
+            "start_time",
+            nanos.clone(),
+            "start_time is finer than a microsecond",
+        ),
         ("end_time", nanos, "end_time is finer than a microsecond"),
     ]
     .into_iter()
@@ -178,7 +229,10 @@ async fn missing_keys_and_finer_times_are_rejected() -> Result<()> {
         let out = folder.path().join(i.to_string());
         let error = store(vec![with_column(&step, name, values)], &out, true).await;
         let error = error.err().map(|error| error.to_string());
-        assert!(error.as_ref().is_some_and(|e| e.contains(message)), "{name}: {error:?}");
+        assert!(
+            error.as_ref().is_some_and(|e| e.contains(message)),
+            "{name}: {error:?}"
+        );
         assert!(!out.exists());
     }
     Ok(())
@@ -191,11 +245,20 @@ async fn utc_times_keep_their_value_and_lose_only_the_zone() -> Result<()> {
     let step = steps(1, 1, 1).remove(0);
     let micros = 1_769_612_280_123_456;
     let time = TimestampMicrosecondArray::from(vec![micros]).with_timezone("UTC");
-    store(vec![with_column(&step, "start_time", Arc::new(time))], &out, true).await?;
+    store(
+        vec![with_column(&step, "start_time", Arc::new(time))],
+        &out,
+        true,
+    )
+    .await?;
     let ctx = session();
     add_store(&ctx, &out, "").await?;
     for table in ["steps", "summary"] {
-        let batches = ctx.sql(&format!("SELECT start_time FROM {table}")).await?.collect().await?;
+        let batches = ctx
+            .sql(&format!("SELECT start_time FROM {table}"))
+            .await?
+            .collect()
+            .await?;
         let expected = TimestampMicrosecondArray::from(vec![micros]);
         assert_eq!(batches[0].column(0).as_ref(), &expected as &dyn Array);
     }

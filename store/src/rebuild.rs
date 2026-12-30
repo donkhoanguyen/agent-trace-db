@@ -77,7 +77,12 @@ fn plan_read(lists: &ListArray, row: usize) -> Option<Range<i64>> {
 impl Work {
     /// Rebuild inputs until the batch is large enough. The caller repeats until
     /// no steps are left.
-    fn next(&mut self, column: usize, pieces: &PieceFile, schema: &SchemaRef) -> Result<RecordBatch> {
+    fn next(
+        &mut self,
+        column: usize,
+        pieces: &PieceFile,
+        schema: &SchemaRef,
+    ) -> Result<RecordBatch> {
         let lists = self.batch.column(column).as_list::<i32>().clone();
         let start = self.row;
         let (mut text, mut ends, mut present) = (Vec::new(), vec![0i32], Vec::new());
@@ -85,18 +90,28 @@ impl Work {
             let row = self.row;
             present.push(lists.is_valid(row));
             if let Some(want) = needs(&lists, row) {
-                if !self.loaded.as_ref().is_some_and(|loaded| loaded.covers(&want)) {
+                if !self
+                    .loaded
+                    .as_ref()
+                    .is_some_and(|loaded| loaded.covers(&want))
+                {
                     let range = plan_read(&lists, row).expect("this input has pieces");
-                    self.loaded = Some(Loaded { first: range.start, text: pieces.read(range)? });
+                    self.loaded = Some(Loaded {
+                        first: range.start,
+                        text: pieces.read(range)?,
+                    });
                 }
                 let loaded = self.loaded.as_ref().expect("just read");
                 for id in lists.value(row).as_primitive::<Int64Type>().values() {
-                    text.extend_from_slice(loaded.text.value((id - loaded.first) as usize).as_bytes());
+                    text.extend_from_slice(
+                        loaded.text.value((id - loaded.first) as usize).as_bytes(),
+                    );
                 }
             }
-            ends.push(i32::try_from(text.len()).map_err(|_| {
-                exec_datafusion_err!("One input is larger than 2 GB")
-            })?);
+            ends.push(
+                i32::try_from(text.len())
+                    .map_err(|_| exec_datafusion_err!("One input is larger than 2 GB"))?,
+            );
             self.row += 1;
         }
         let text = StringArray::try_new(
@@ -126,7 +141,11 @@ impl RebuildExec {
         let column = source.index_of(PIECES)?;
         let schema = whole(&source);
         // Rows keep their order, so carry over what we know about the other columns.
-        let same = source.fields().iter().enumerate().filter(|(i, _)| *i != column);
+        let same = source
+            .fields()
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i != column);
         let same = same.map(|(i, field)| {
             let expr: Arc<dyn PhysicalExpr> = Arc::new(Column::new(field.name(), i));
             (expr, field.name().clone(), i)
@@ -143,7 +162,13 @@ impl RebuildExec {
             steps.boundedness(),
         );
         let metrics = ExecutionPlanMetricsSet::new();
-        Ok(Self { steps, column, pieces, properties: Arc::new(properties), metrics })
+        Ok(Self {
+            steps,
+            column,
+            pieces,
+            properties: Arc::new(properties),
+            metrics,
+        })
     }
 }
 
@@ -174,7 +199,10 @@ impl ExecutionPlan for RebuildExec {
         self: Arc<Self>,
         mut children: Vec<Arc<dyn ExecutionPlan>>,
     ) -> Result<Arc<dyn ExecutionPlan>> {
-        Ok(Arc::new(Self::try_new(children.remove(0), self.pieces.clone())?))
+        Ok(Arc::new(Self::try_new(
+            children.remove(0),
+            self.pieces.clone(),
+        )?))
     }
 
     /// Filters on other columns can skip steps before we read their messages.
@@ -204,7 +232,11 @@ impl ExecutionPlan for RebuildExec {
         let stream = steps.map_ok(move |batch| {
             let (pieces, schema) = (pieces.clone(), schema.clone());
             let (rows, time) = (rows.clone(), time.clone());
-            let work = Work { batch, row: 0, loaded: None };
+            let work = Work {
+                batch,
+                row: 0,
+                loaded: None,
+            };
             futures::stream::try_unfold(work, move |mut work| {
                 let (pieces, schema) = (pieces.clone(), schema.clone());
                 let (rows, time) = (rows.clone(), time.clone());
@@ -219,7 +251,8 @@ impl ExecutionPlan for RebuildExec {
                         rows.add(batch.num_rows());
                         Ok::<_, DataFusionError>(Some((batch, work)))
                     });
-                    task.await.map_err(|e| DataFusionError::External(Box::new(e)))?
+                    task.await
+                        .map_err(|e| DataFusionError::External(Box::new(e)))?
                 }
             })
         });
@@ -230,10 +263,13 @@ impl ExecutionPlan for RebuildExec {
 
 /// The same columns in the same places, with text instead of piece numbers.
 fn whole(steps: &Schema) -> SchemaRef {
-    let fields = steps.fields().iter().map(|field| match field.name() == PIECES {
-        true => Arc::new(Field::new(INPUT, DataType::Utf8, true)),
-        false => field.clone(),
-    });
+    let fields = steps
+        .fields()
+        .iter()
+        .map(|field| match field.name() == PIECES {
+            true => Arc::new(Field::new(INPUT, DataType::Utf8, true)),
+            false => field.clone(),
+        });
     Arc::new(Schema::new(fields.collect::<Vec<_>>()))
 }
 
@@ -247,7 +283,11 @@ pub struct Spans {
 impl Spans {
     pub fn new(steps: Arc<dyn TableProvider>, pieces: PieceFile) -> Self {
         let schema = whole(&steps.schema());
-        Self { steps, pieces: Arc::new(pieces), schema }
+        Self {
+            steps,
+            pieces: Arc::new(pieces),
+            schema,
+        }
     }
 }
 

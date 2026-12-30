@@ -63,7 +63,11 @@ impl Manifest {
         let text = fs::read(&path)
             .with_context(|| format!("{} is missing. Build the store first", path.display()))?;
         let manifest: Self = serde_json::from_slice(&text)?;
-        ensure!(manifest.version == 1, "Unknown store version {}", manifest.version);
+        ensure!(
+            manifest.version == 1,
+            "Unknown store version {}",
+            manifest.version
+        );
         Ok(manifest)
     }
 }
@@ -119,7 +123,11 @@ fn steps_schema(source: &Schema, shared: bool) -> SchemaRef {
             DataType::Timestamp(..) => DataType::Timestamp(TimeUnit::Microsecond, None),
             kind => kind.clone(),
         };
-        let name = if shared && field.name() == INPUT { PIECES } else { field.name() };
+        let name = if shared && field.name() == INPUT {
+            PIECES
+        } else {
+            field.name()
+        };
         Field::new(name, kind, field.is_nullable())
     });
     Arc::new(Schema::new(fields.collect::<Vec<_>>()))
@@ -179,7 +187,8 @@ impl Pieces {
             Arc::new(self.numbers.finish()),
             Arc::new(self.text.finish()),
         ];
-        self.writer.write(&RecordBatch::try_new(self.schema.clone(), columns)?)?;
+        self.writer
+            .write(&RecordBatch::try_new(self.schema.clone(), columns)?)?;
         Ok(())
     }
 
@@ -193,12 +202,17 @@ impl Pieces {
 /// Refuse values that the store would change or could not put in order.
 fn check(batch: &RecordBatch) -> Result<()> {
     for name in ["trace_id", "span_id", "start_time"] {
-        let column = batch.column_by_name(name).with_context(|| format!("No {name} column"))?;
+        let column = batch
+            .column_by_name(name)
+            .with_context(|| format!("No {name} column"))?;
         ensure!(column.null_count() == 0, "{name} is missing in some steps");
     }
     for field in batch.schema().fields() {
         ensure!(
-            !matches!(field.data_type(), DataType::Timestamp(TimeUnit::Nanosecond, _)),
+            !matches!(
+                field.data_type(),
+                DataType::Timestamp(TimeUnit::Nanosecond, _)
+            ),
             "{} is finer than a microsecond",
             field.name()
         );
@@ -240,8 +254,11 @@ pub async fn build(
         let start = batch.column_by_name("start_time").context("start_time")?;
         let start = cast(start, &DataType::Timestamp(TimeUnit::Microsecond, None))?;
         let start: &TimestampMicrosecondArray = start.as_primitive();
-        let mut lists = ListBuilder::new(Int64Builder::new())
-            .with_field(Field::new("element", DataType::Int64, false));
+        let mut lists = ListBuilder::new(Int64Builder::new()).with_field(Field::new(
+            "element",
+            DataType::Int64,
+            false,
+        ));
         for row in 0..batch.num_rows() {
             let run = runs.value(row);
             let new_run = last.as_ref().is_none_or(|(id, ..)| id != run);
@@ -277,13 +294,19 @@ pub async fn build(
         manifest.rows += batch.num_rows() as u64;
 
         let schema = steps_schema(&batch.schema(), manifest.shared_messages);
-        let mut lists = manifest.shared_messages.then(|| Arc::new(lists.finish()) as ArrayRef);
-        let columns = batch.columns().iter().zip(schema.fields()).map(|(column, field)| {
-            if field.name() == PIECES {
-                return Ok(lists.take().expect("one input column"));
-            }
-            Ok(cast(column, field.data_type())?)
-        });
+        let mut lists = manifest
+            .shared_messages
+            .then(|| Arc::new(lists.finish()) as ArrayRef);
+        let columns = batch
+            .columns()
+            .iter()
+            .zip(schema.fields())
+            .map(|(column, field)| {
+                if field.name() == PIECES {
+                    return Ok(lists.take().expect("one input column"));
+                }
+                Ok(cast(column, field.data_type())?)
+            });
         let batch = RecordBatch::try_new(schema.clone(), columns.collect::<Result<_>>()?)?;
         let keep = SUMMARY.map(|name| schema.index_of(name));
         let keep = keep.into_iter().collect::<Result<Vec<_>, _>>()?;
@@ -298,7 +321,10 @@ pub async fn build(
         pieces.close()?;
     }
     write_summary(&partial.join("summary.parquet"), &small)?;
-    fs::write(partial.join("store.json"), serde_json::to_vec_pretty(&manifest)?)?;
+    fs::write(
+        partial.join("store.json"),
+        serde_json::to_vec_pretty(&manifest)?,
+    )?;
     fs::rename(partial, out)?;
     Ok(manifest)
 }
@@ -308,7 +334,10 @@ fn write_summary(path: &Path, batches: &[RecordBatch]) -> Result<()> {
     let schema = batches[0].schema();
     let all = concat_batches(&schema, batches)?;
     // SUMMARY starts with the three sort columns.
-    let keys = all.columns()[..3].iter().map(|c| SortColumn { values: c.clone(), options: None });
+    let keys = all.columns()[..3].iter().map(|c| SortColumn {
+        values: c.clone(),
+        options: None,
+    });
     let order = lexsort_to_indices(&keys.collect::<Vec<_>>(), None)?;
     let columns = all.columns().iter().map(|c| take(c, &order, None));
     let sorted = RecordBatch::try_new(schema.clone(), columns.collect::<Result<_, _>>()?)?;

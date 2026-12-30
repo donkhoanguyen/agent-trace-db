@@ -13,8 +13,16 @@ pub const STEPS: usize = 50;
 /// What one step sent to the model. Later steps repeat earlier messages.
 fn input(run: usize, step: usize, size: usize) -> Option<String> {
     let message = |i: usize| {
-        let word = if (run + i).is_multiple_of(41) { "an error, twice" } else { "terror café 東" };
-        format!("{{\"role\": \"user\", \"n\": [{i}, {}], \"text\": \"{word} \\\"\\n{}\"}}", run % 7, "x".repeat(size))
+        let word = if (run + i).is_multiple_of(41) {
+            "an error, twice"
+        } else {
+            "terror café 東"
+        };
+        format!(
+            "{{\"role\": \"user\", \"n\": [{i}, {}], \"text\": \"{word} \\\"\\n{}\"}}",
+            run % 7,
+            "x".repeat(size)
+        )
     };
     match step % 10 {
         1 => None,
@@ -22,8 +30,16 @@ fn input(run: usize, step: usize, size: usize) -> Option<String> {
         3 => Some("plain error text\twith a tab".into()),
         4 => Some("[]".into()),
         // The same message twice, and a branch that drops the middle.
-        5 => Some(format!("[{},{} , {}]\n", message(0), message(0), message(step))),
-        _ => Some(format!("[{}]", (0..=step).map(message).collect::<Vec<_>>().join(", "))),
+        5 => Some(format!(
+            "[{},{} , {}]\n",
+            message(0),
+            message(0),
+            message(step)
+        )),
+        _ => Some(format!(
+            "[{}]",
+            (0..=step).map(message).collect::<Vec<_>>().join(", ")
+        )),
     }
 }
 
@@ -47,8 +63,9 @@ pub fn steps(runs: usize, rows: usize, size: usize) -> Vec<RecordBatch> {
         Field::new("tool_arguments", DataType::Utf8, true),
         Field::new("tool_result", DataType::Utf8, true),
     ]));
-    let all: Vec<(usize, usize)> =
-        (0..runs).flat_map(|run| (0..STEPS).map(move |step| (run, step))).collect();
+    let all: Vec<(usize, usize)> = (0..runs)
+        .flat_map(|run| (0..STEPS).map(move |step| (run, step)))
+        .collect();
     all.chunks(rows)
         .map(|part| {
             let text = |f: &dyn Fn(usize, usize) -> Option<String>| -> ArrayRef {
@@ -58,9 +75,14 @@ pub fn steps(runs: usize, rows: usize, size: usize) -> Vec<RecordBatch> {
                 part.iter().map(|(r, s)| f(*r, *s)).collect::<Int64Array>()
             };
             // Runs overlap in time, so time order differs from run order.
-            let start = |r: usize, s: usize| 1_769_612_280_000_000 + (s * 977 + r * 13) as i64 * 100_000;
+            let start =
+                |r: usize, s: usize| 1_769_612_280_000_000 + (s * 977 + r * 13) as i64 * 100_000;
             let times = |f: &dyn Fn(usize, usize) -> Option<i64>| -> ArrayRef {
-                Arc::new(number(f).reinterpret_cast::<datafusion::arrow::datatypes::TimestampMicrosecondType>())
+                Arc::new(
+                    number(f)
+                        .reinterpret_cast::<datafusion::arrow::datatypes::TimestampMicrosecondType>(
+                        ),
+                )
             };
             let columns: Vec<ArrayRef> = vec![
                 text(&|r, _| Some(format!("session-{}", r / 2))),
@@ -71,7 +93,11 @@ pub fn steps(runs: usize, rows: usize, size: usize) -> Vec<RecordBatch> {
                 text(&|r, s| (s % 2 == 0).then(|| format!("model-{}", r % 3))),
                 times(&|r, s| Some(start(r, s))),
                 times(&|r, s| (s % 9 != 0).then(|| start(r, s) + 1234)),
-                Arc::new(part.iter().map(|(_, s)| 1 + i32::from(s % 11 == 0)).collect::<Int32Array>()),
+                Arc::new(
+                    part.iter()
+                        .map(|(_, s)| 1 + i32::from(s % 11 == 0))
+                        .collect::<Int32Array>(),
+                ),
                 Arc::new(number(&|_, s| (s % 2 == 0).then_some(s as i64))),
                 Arc::new(number(&|r, _| Some(r as i64))),
                 text(&|r, s| input(r, s, size)),
@@ -85,6 +111,14 @@ pub fn steps(runs: usize, rows: usize, size: usize) -> Vec<RecordBatch> {
 }
 
 pub async fn store(rows: Vec<RecordBatch>, out: &Path, shared: bool) -> Result<Manifest> {
-    let manifest = Manifest { shared_messages: shared, ..Default::default() };
-    build(futures::stream::iter(rows.into_iter().map(Ok)), out, manifest).await
+    let manifest = Manifest {
+        shared_messages: shared,
+        ..Default::default()
+    };
+    build(
+        futures::stream::iter(rows.into_iter().map(Ok)),
+        out,
+        manifest,
+    )
+    .await
 }

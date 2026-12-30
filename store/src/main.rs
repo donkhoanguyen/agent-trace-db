@@ -87,8 +87,14 @@ enum Group {
 }
 
 async fn show(ctx: &SessionContext, sql: &str, params: &[(&str, ScalarValue)]) -> Result<()> {
-    let params: Vec<_> = params.iter().map(|(k, v)| (k.to_string(), v.clone())).collect();
-    let mut rows = tables::query(ctx, sql, &params).await?.execute_stream().await?;
+    let params: Vec<_> = params
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.clone()))
+        .collect();
+    let mut rows = tables::query(ctx, sql, &params)
+        .await?
+        .execute_stream()
+        .await?;
     let mut out = BufWriter::new(std::io::stdout().lock());
     let mut text = Vec::new();
     tsv::write_header(&rows.schema(), &mut text);
@@ -124,9 +130,16 @@ async fn main() -> Result<()> {
         Action::Build { .. } => unreachable!("handled above"),
         Action::Verify { from } => {
             let snapshot = Snapshot::open(&from).await?;
-            ensure!(snapshot.id == manifest.snapshot, "The store came from another snapshot");
+            ensure!(
+                snapshot.id == manifest.snapshot,
+                "The store came from another snapshot"
+            );
             let rows = tables::verify(&ctx, &snapshot).await?;
-            ensure!(rows as u64 == manifest.rows, "Expected {} rows", manifest.rows);
+            ensure!(
+                rows as u64 == manifest.rows,
+                "Expected {} rows",
+                manifest.rows
+            );
             println!("All fields match in {rows} steps. The summary matches too.");
             Ok(())
         }
@@ -156,7 +169,12 @@ async fn main() -> Result<()> {
         }
         Action::Search { word, limit } => {
             let text = sql(include_str!("../queries/token.sql"));
-            show(&ctx, &text, &[("text", word.into()), ("limit", limit.into())]).await
+            show(
+                &ctx,
+                &text,
+                &[("text", word.into()), ("limit", limit.into())],
+            )
+            .await
         }
         Action::Sql { query, iceberg } => {
             if let Some(path) = iceberg {

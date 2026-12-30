@@ -33,12 +33,18 @@ const SOURCE: &str = "SELECT * REPLACE (
 async fn iceberg_table(folder: &Path) -> Result<PathBuf> {
     let ctx = SessionContext::new_with_config(SessionConfig::new().with_target_partitions(1));
     let rows = steps(RUNS, 512, 20);
-    ctx.register_table("source", Arc::new(MemTable::try_new(rows[0].schema(), vec![rows])?))?;
+    ctx.register_table(
+        "source",
+        Arc::new(MemTable::try_new(rows[0].schema(), vec![rows])?),
+    )?;
     let schema = ctx.sql(SOURCE).await?.schema().as_arrow().clone();
     let warehouse = folder.join("warehouse").display().to_string();
     let catalog = MemoryCatalogBuilder::default()
         .with_storage_factory(Arc::new(LocalFsStorageFactory))
-        .load("test", HashMap::from([(MEMORY_CATALOG_WAREHOUSE.to_string(), warehouse)]))
+        .load(
+            "test",
+            HashMap::from([(MEMORY_CATALOG_WAREHOUSE.to_string(), warehouse)]),
+        )
         .await?;
     let space = NamespaceIdent::new("traces".into());
     catalog.create_namespace(&space, HashMap::new()).await?;
@@ -48,12 +54,17 @@ async fn iceberg_table(folder: &Path) -> Result<PathBuf> {
         .build();
     catalog.create_table(&space, table).await?;
     let catalog = Arc::new(catalog);
-    ctx.register_catalog("lake", Arc::new(IcebergCatalogProvider::try_new(catalog.clone()).await?));
+    ctx.register_catalog(
+        "lake",
+        Arc::new(IcebergCatalogProvider::try_new(catalog.clone()).await?),
+    );
     for half in ["trace_id >= '0030'", "trace_id < '0030'"] {
         let insert = format!("INSERT INTO lake.traces.steps SELECT * FROM ({SOURCE}) WHERE {half}");
         ctx.sql(&insert).await?.collect().await?;
     }
-    let table = catalog.load_table(&TableIdent::from_strs(["traces", "steps"])?).await?;
+    let table = catalog
+        .load_table(&TableIdent::from_strs(["traces", "steps"])?)
+        .await?;
     let path = table.metadata_location().context("no metadata file")?;
     Ok(path.strip_prefix("file://").unwrap_or(path).into())
 }
@@ -69,11 +80,19 @@ fn without_zone(metadata: &Path) -> Result<PathBuf> {
 
 async fn copy(metadata: &Path, out: &Path, shared: bool) -> Result<Manifest> {
     let snapshot = Snapshot::open(metadata).await?;
-    let manifest = Manifest { snapshot: snapshot.id, shared_messages: shared, ..Default::default() };
+    let manifest = Manifest {
+        snapshot: snapshot.id,
+        shared_messages: shared,
+        ..Default::default()
+    };
     build(snapshot.rows().await?, out, manifest).await
 }
 
-async fn answer(ctx: &SessionContext, sql: &str, params: &[(String, ScalarValue)]) -> Result<String> {
+async fn answer(
+    ctx: &SessionContext,
+    sql: &str,
+    params: &[(String, ScalarValue)],
+) -> Result<String> {
     let mut out = Vec::new();
     for batch in query(ctx, sql, params).await?.collect().await? {
         tsv::write_rows(&batch, &mut out)?;
@@ -102,14 +121,20 @@ async fn times_survive_when_the_metadata_leaves_out_the_zone() -> Result<()> {
     let plan = answer(&ctx, sql, &[]).await?;
     let filter = plan.rsplit("predicate:[").next().context("no filter")?;
     let filter = filter.split(']').next().context("no end")?;
-    assert!(filter.contains("trace_id") && !filter.contains("start_time"), "{plan}");
+    assert!(
+        filter.contains("trace_id") && !filter.contains("start_time"),
+        "{plan}"
+    );
     Ok(())
 }
 
 async fn same_answers(folder: &Path, metadata: &Path) -> Result<()> {
     let (shared, whole) = (folder.join("shared"), folder.join("whole"));
     let manifest = copy(metadata, &shared, true).await?;
-    assert_eq!((manifest.rows, manifest.runs), ((RUNS * STEPS) as u64, RUNS as u64));
+    assert_eq!(
+        (manifest.rows, manifest.runs),
+        ((RUNS * STEPS) as u64, RUNS as u64)
+    );
     copy(metadata, &whole, false).await?;
 
     let ctx = session();
@@ -128,16 +153,59 @@ async fn same_answers(folder: &Path, metadata: &Path) -> Result<()> {
     let text = |name: &str, value: &str| (name.to_string(), ScalarValue::from(value));
     let limit = |rows: i64| ("limit".to_string(), ScalarValue::from(rows));
     // SQL, small table for this question, values and expected number of rows.
-    let window = vec![text("start", "2026-01-28 14:58:30"), text("end", "2026-01-28 15:03:30")];
+    let window = vec![
+        text("start", "2026-01-28 14:58:30"),
+        text("end", "2026-01-28 15:03:30"),
+    ];
     let cases = [
-        (include_str!("../queries/full.sql"), false, vec![text("trace", "0042")], STEPS),
-        (include_str!("../queries/full.sql"), false, vec![text("trace", "none")], 0),
-        (include_str!("../queries/trace.sql"), false, vec![text("trace", "0007")], STEPS),
-        (include_str!("../queries/sessions.sql"), false, vec![limit(7)], 7),
-        (include_str!("../queries/stats.sql"), false, vec![text("op", "chat"), limit(20)], 3),
-        (include_str!("../queries/stats.sql"), false, vec![text("op", ""), limit(20)], 4),
-        (include_str!("../queries/token.sql"), false, vec![text("text", "error"), limit(20)], 20),
-        (include_str!("../queries/token.sql"), false, vec![text("text", "nothing"), limit(20)], 0),
+        (
+            include_str!("../queries/full.sql"),
+            false,
+            vec![text("trace", "0042")],
+            STEPS,
+        ),
+        (
+            include_str!("../queries/full.sql"),
+            false,
+            vec![text("trace", "none")],
+            0,
+        ),
+        (
+            include_str!("../queries/trace.sql"),
+            false,
+            vec![text("trace", "0007")],
+            STEPS,
+        ),
+        (
+            include_str!("../queries/sessions.sql"),
+            false,
+            vec![limit(7)],
+            7,
+        ),
+        (
+            include_str!("../queries/stats.sql"),
+            false,
+            vec![text("op", "chat"), limit(20)],
+            3,
+        ),
+        (
+            include_str!("../queries/stats.sql"),
+            false,
+            vec![text("op", ""), limit(20)],
+            4,
+        ),
+        (
+            include_str!("../queries/token.sql"),
+            false,
+            vec![text("text", "error"), limit(20)],
+            20,
+        ),
+        (
+            include_str!("../queries/token.sql"),
+            false,
+            vec![text("text", "nothing"), limit(20)],
+            0,
+        ),
         (include_str!("../queries/window.sql"), true, window, 2),
     ];
     for (sql, small, params, rows) in cases {
@@ -162,16 +230,27 @@ async fn commands_work_from_build_to_search() -> Result<()> {
     let store = folder.path().join("store");
     let run = |args: &[&str]| -> Result<Output> {
         let program = env!("CARGO_BIN_EXE_tracestore");
-        Ok(Command::new(program).arg("--store").arg(&store).args(args).output()?)
+        Ok(Command::new(program)
+            .arg("--store")
+            .arg(&store)
+            .args(args)
+            .output()?)
     };
     let lines = |args: &[&str]| -> Result<usize> {
         let output = run(args)?;
-        assert!(output.status.success(), "{args:?}: {}", String::from_utf8_lossy(&output.stderr));
+        assert!(
+            output.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
         Ok(String::from_utf8(output.stdout)?.lines().count())
     };
     assert!(!run(&["stats"])?.status.success(), "there is no store yet");
     lines(&["build", "--from", from])?;
-    assert!(!run(&["build", "--from", from])?.status.success(), "a store is never overwritten");
+    assert!(
+        !run(&["build", "--from", from])?.status.success(),
+        "a store is never overwritten"
+    );
     assert_eq!(lines(&["verify", "--from", from])?, 1);
     // One extra line holds the column names.
     assert_eq!(lines(&["trace", "0007"])?, STEPS + 1);
@@ -179,9 +258,15 @@ async fn commands_work_from_build_to_search() -> Result<()> {
     assert_eq!(lines(&["trace", "none"])?, 1);
     assert_eq!(lines(&["stats", "--by", "tool"])?, 2);
     assert_eq!(lines(&["sessions", "--limit", "5"])?, 6);
-    assert_eq!(lines(&["window", "2026-01-28 14:58:30", "2026-01-28 15:03:30"])?, 3);
+    assert_eq!(
+        lines(&["window", "2026-01-28 14:58:30", "2026-01-28 15:03:30"])?,
+        3
+    );
     assert_eq!(lines(&["search", "error", "--limit", "4"])?, 5);
-    assert_eq!(lines(&["sql", "SELECT count(*) FROM iceberg", "--iceberg", from])?, 2);
+    assert_eq!(
+        lines(&["sql", "SELECT count(*) FROM iceberg", "--iceberg", from])?,
+        2
+    );
     let bad = run(&["search", "two words"])?;
     assert!(!bad.status.success());
     assert!(String::from_utf8_lossy(&bad.stderr).contains("one word"));

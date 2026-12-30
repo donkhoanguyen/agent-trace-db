@@ -25,10 +25,12 @@ pub struct PieceFile {
 
 impl PieceFile {
     pub fn open(path: &Path) -> Result<Self> {
-        let options = ArrowReaderOptions::new()
-            .with_page_index_policy(PageIndexPolicy::Required);
+        let options = ArrowReaderOptions::new().with_page_index_policy(PageIndexPolicy::Required);
         let metadata = ArrowReaderMetadata::load(&File::open(path)?, options)?;
-        Ok(Self { path: path.into(), metadata })
+        Ok(Self {
+            path: path.into(),
+            metadata,
+        })
     }
 
     /// Read only the pages that hold these pieces.

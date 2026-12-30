@@ -32,7 +32,9 @@ struct HasToken {
 
 impl Default for HasToken {
     fn default() -> Self {
-        Self { signature: Signature::string(2, Volatility::Immutable) }
+        Self {
+            signature: Signature::string(2, Volatility::Immutable),
+        }
     }
 }
 
@@ -87,7 +89,8 @@ struct P99 {
 
 impl Accumulator for P99 {
     fn update_batch(&mut self, values: &[ArrayRef]) -> Result<()> {
-        self.values.extend(values[0].as_primitive::<Int64Type>().iter().flatten());
+        self.values
+            .extend(values[0].as_primitive::<Int64Type>().iter().flatten());
         Ok(())
     }
 
@@ -102,7 +105,9 @@ impl Accumulator for P99 {
     fn state(&mut self) -> Result<Vec<ScalarValue>> {
         let values = std::mem::take(&mut self.values);
         let values = datafusion::arrow::array::Int64Array::from(values);
-        Ok(vec![SingleRowListArrayBuilder::new(Arc::new(values)).build_list_scalar()])
+        Ok(vec![
+            SingleRowListArrayBuilder::new(Arc::new(values)).build_list_scalar(),
+        ])
     }
 
     fn evaluate(&mut self) -> Result<ScalarValue> {
@@ -110,7 +115,9 @@ impl Accumulator for P99 {
             return Ok(ScalarValue::Int64(None));
         }
         let at = (0.99 * self.values.len() as f64) as usize;
-        Ok(ScalarValue::Int64(Some(*self.values.select_nth_unstable(at).1)))
+        Ok(ScalarValue::Int64(Some(
+            *self.values.select_nth_unstable(at).1,
+        )))
     }
 
     fn size(&self) -> usize {
@@ -125,7 +132,14 @@ mod tests {
     #[test]
     fn a_token_is_a_whole_word() {
         let find = Finder::new("error");
-        for text in ["error", "an error.", "[\"error\"]", "errors error", "é error", "x_error"] {
+        for text in [
+            "error",
+            "an error.",
+            "[\"error\"]",
+            "errors error",
+            "é error",
+            "x_error",
+        ] {
             assert!(has_token(text.as_bytes(), &find, 5), "{text}");
         }
         for text in ["", "errors", "terror", "Error", "erroré", "1error"] {
@@ -136,7 +150,9 @@ mod tests {
     #[test]
     fn p99_picks_a_real_value() {
         for (count, expected) in [(1, 0), (2, 1), (100, 99), (200, 198), (1000, 990)] {
-            let mut p99 = P99 { values: (0..count).rev().collect() };
+            let mut p99 = P99 {
+                values: (0..count).rev().collect(),
+            };
             assert_eq!(p99.evaluate().unwrap(), ScalarValue::Int64(Some(expected)));
         }
         assert_eq!(P99::default().evaluate().unwrap(), ScalarValue::Int64(None));

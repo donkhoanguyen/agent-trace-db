@@ -48,13 +48,19 @@ async fn answer(ctx: &SessionContext, line: &str, out: &mut impl Write) -> Resul
     let request: Request = serde_json::from_str(line)?;
     let mut params = Vec::new();
     for (name, value) in request.params {
-        params.push((name, match value {
-            Value::String(text) => ScalarValue::from(text),
-            Value::Number(n) if n.is_i64() => ScalarValue::from(n.as_i64()),
-            other => bail!("Parameters must be text or whole numbers, not {other}"),
-        }));
+        params.push((
+            name,
+            match value {
+                Value::String(text) => ScalarValue::from(text),
+                Value::Number(n) if n.is_i64() => ScalarValue::from(n.as_i64()),
+                other => bail!("Parameters must be text or whole numbers, not {other}"),
+            },
+        ));
     }
-    let mut stream = tables::query(ctx, &request.sql, &params).await?.execute_stream().await?;
+    let mut stream = tables::query(ctx, &request.sql, &params)
+        .await?
+        .execute_stream()
+        .await?;
     let mut rows = 0;
     let mut text = Vec::new();
     while let Some(batch) = stream.next().await {
