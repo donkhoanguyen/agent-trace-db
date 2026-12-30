@@ -2,7 +2,9 @@
 
 # TraceDB
 
-**TL;DR — Stage 1 is complete.** We checked [every run in three public data sets](results/full/README.md). On AgentLogs, sorting by model cut one model summary from **539.2 to 22.8 ms**. Sorting by session made individual lookups faster (5.3 vs 9.0 ms). We timed 15 lookups per data set. On Exgentic, sorting by run saved **64%** on compressed input text with ZSTD.
+**TL;DR — Stage 1.5 is in progress.** On Exgentic, [storing repeated messages once per run](results/context/README.md) cut compressed input storage from **852 MB to 155 MB** with ZSTD, including the lists needed to rebuild the text. All 335,077 inputs matched after reconstruction. We haven't timed individual reads from this design.
+
+[Stage 1](results/full/README.md) tested ClickHouse on three complete data sets. Sorting AgentLogs by model cut one summary from 539.2 to 22.8 ms. Sorting by session made individual lookups faster. We timed 15 examples per data set.
 
 Next we'll test whether ClickHouse can read runs and summarize five-minute periods quickly while storing the text only once. DataFusion and SmithDB remain untested.
 

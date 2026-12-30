@@ -1,0 +1,67 @@
+{
+  "facts": {
+    "steps": 626278,
+    "inputs": 335077,
+    "inputs_kept_whole": 0,
+    "messages": 12857390,
+    "runs_with_exact_repeat": 2219,
+    "runs_with_input_text": 10063
+  },
+  "levels": {
+    "whole_input": {
+      "total_units": 335077,
+      "total_bytes": 20898018014,
+      "same_run_units": 87236,
+      "other_run_units": 17902,
+      "new_units": 229939,
+      "same_run_bytes": 6418468371,
+      "other_run_bytes": 216773791,
+      "new_bytes": 14262775852
+    },
+    "shared_start": {
+      "total_units": 13192467,
+      "total_bytes": 20898018014,
+      "same_run_units": 12440365,
+      "other_run_units": 55990,
+      "new_units": 696112,
+      "same_run_bytes": 19907767570,
+      "other_run_bytes": 102028471,
+      "new_bytes": 888221973
+    },
+    "message_anywhere": {
+      "total_units": 13192467,
+      "total_bytes": 20898018014,
+      "same_run_units": 12691295,
+      "other_run_units": 66103,
+      "new_units": 435069,
+      "same_run_bytes": 19917576941,
+      "other_run_bytes": 110632369,
+      "new_bytes": 869808704
+    }
+  },
+  "same_run_shared_start_share_quartiles": [
+    0.7874410365053666,
+    0.8663081060315021,
+    0.9385232488665438
+  ],
+  "inputs_by_kind": [
+    {
+      "operation": "chat",
+      "role": "",
+      "inputs": 305789,
+      "bytes": 20695919308
+    },
+    {
+      "operation": "chat",
+      "role": "judge",
+      "inputs": 666,
+      "bytes": 1783061
+    },
+    {
+      "operation": "chat",
+      "role": "user_simulator",
+      "inputs": 28622,
+      "bytes": 200315645
+    }
+  ]
+}
