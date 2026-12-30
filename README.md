@@ -2,13 +2,11 @@
 
 # TraceDB
 
-**TL;DR — Stage 1.5 is in progress.** On Exgentic, [one full ClickHouse table plus a 16.3 MB table of step details](results/split/README.md) used **1.31 GB instead of 3.88 GB** for two full tables. A run opened in 10.7 ms. Five-minute summaries took about 4 ms.
+**TL;DR — Stage 1.5 is in progress.** On all 626,278 Exgentic steps, [Iceberg used 404 MB and ClickHouse's own table used about 1.05 GB before its word index](results/iceberg/README.md). Both grouped steps by run. ClickHouse opened a full run in 16.2 ms from Iceberg and 10.3 ms from its own table (medians over 15 runs on local disk).
 
-In a separate test, [storing repeated messages once per run](results/context/README.md) cut compressed input storage from **852 MB to 155 MB** with ZSTD, including the lists needed to rebuild the text. All 335,077 inputs matched after reconstruction. We haven't timed individual reads from this design.
+[Keeping a small second table for summaries](results/split/README.md) cut total storage from 3.88 GB to 1.31 GB. Separately, [storing repeated messages once per run](results/context/README.md) cut compressed inputs from 852 MB to 155 MB. We still need to time reads from that design and test updates. DataFusion and SmithDB remain untested.
 
 [Stage 1](results/full/README.md) tested ClickHouse on three complete data sets. Sorting AgentLogs by model cut one summary from 539.2 to 22.8 ms. Sorting by session made individual lookups faster. We timed 15 examples per data set.
-
-Next we'll compare the cost of reading and updating these designs. DataFusion and SmithDB remain untested.
 
 [Read the Stage 1 write-up](docs/stage-1.md) to see which questions we asked, why the results differed and how to tell repeated text from repeated work.
 

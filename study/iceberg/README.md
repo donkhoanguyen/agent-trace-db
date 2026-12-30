@@ -1,6 +1,6 @@
 # Can ClickHouse query agent traces in Iceberg files?
 
-Yes, on a small made-up data set. ClickHouse 26.12.11.7 wrote two Iceberg tables. It returned the same answers from them as from its own tables. We haven't copied the full Exgentic data or timed any query yet.
+Yes. [All six questions gave the same answers](../../results/iceberg/README.md) on the complete Exgentic data set. Iceberg used less space. ClickHouse opened a run faster from its own run-sorted table.
 
 Apache Iceberg describes a table made of ordinary data files. Here the data files use Parquet, a format that stores each column separately. Each change to the table creates a snapshot, which is a fixed list of files. Another program can read the same snapshot.
 
@@ -42,6 +42,7 @@ Load [all Exgentic files](../../README.md#full-experiment) first. Keep the serve
 
 ```sh
 mkdir -p .local/iceberg-results
+scripts/ch < sql/storage.sql | grep -E '^table|^spans_(time|trace)[[:space:]]' > .local/iceberg-results/native.tsv
 python3 -B study/iceberg/load.py > .local/iceberg-results/load.tsv
 ```
 
