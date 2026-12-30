@@ -65,22 +65,26 @@ def one_part(table):
 
 
 def base():
-    lab.copy_tables(['spans_trace', 'split_time'])
+    with lab.clickhouse():
+        lab.copy_tables(['spans_trace', 'split_time'])
     with lab.gateway(), lab.delay():
         client = lab.s3()
         for path in sorted((lab.INPUT / 'store').resolve().iterdir()):
             client.upload_file(str(path), 'lab', f'store/{path.name}')
-        # The same tables on an S3 disk. The copy goes through the counter without a delay.
-        for table in ('spans_trace', 'split_time'):
-            if not exists(f's3_{table}'):
-                ddl = run(f'SHOW CREATE TABLE tracedb.{table} FORMAT TSVRaw')
-                ddl = ddl.replace(f'tracedb.{table}', f'tracedb.s3_{table}').replace(
-                    'index_granularity = 8192', "index_granularity = 8192, storage_policy = 's3'")
-                run(ddl)
-                timed(f's3_{table}', lambda: run(
-                    f'INSERT INTO tracedb.s3_{table} SELECT * FROM tracedb.{table}',
-                    max_threads=1, max_insert_threads=1))
-                timed(f's3_{table} merge', lambda: one_part(f's3_{table}'))
+        # The same tables on an S3 disk, read directly or through a cache on the local disk.
+        with lab.clickhouse('db_s3'):
+            shared = ClickHouse(lab.SHARED)
+            for prefix, policy in (('s3', 's3'), ('cached', 's3_cached')):
+                for table, name in (('spans_trace', f'{prefix}_trace'), ('split_time', f'{prefix}_time')):
+                    if exists(name):
+                        continue
+                    ddl = shared.query(f'SHOW CREATE TABLE tracedb.{table} FORMAT TSVRaw')
+                    run(ddl.replace(f'tracedb.{table}', f'tracedb.{name}').replace(
+                        'index_granularity = 8192', f"index_granularity = 8192, storage_policy = '{policy}'"))
+                    timed(name, lambda: run(
+                        f"INSERT INTO tracedb.{name} SELECT * FROM remote('127.0.0.1:19090', tracedb.{table})",
+                        max_threads=2, max_insert_threads=1))
+                    timed(f'{name} merge', lambda: one_part(name))
 
 
 def other():
@@ -137,6 +141,9 @@ def more():
 
 if __name__ == '__main__':
     lab.LAB.mkdir(exist_ok=True)
-    with lab.clickhouse():
-        for step in sys.argv[1:]:
-            {'base': base, 'other': other, 'more': more}[step]()
+    for step in sys.argv[1:]:
+        if step == 'base':
+            base()
+            continue
+        with lab.clickhouse():
+            {'other': other, 'more': more}[step]()

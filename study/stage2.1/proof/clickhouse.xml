@@ -15,6 +15,7 @@
                 <access_key_id>labuser</access_key_id>
                 <secret_access_key>labsecret</secret_access_key>
                 <region>us-east-1</region>
+                <skip_access_check>true</skip_access_check>
             </s3>
             <!-- ClickHouse can keep a local copy of what it read. tracestore cannot. -->
             <s3_cached>

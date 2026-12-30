@@ -1,4 +1,5 @@
 //! Write a store from steps that arrive one run at a time.
+pub mod parts;
 pub mod pieces;
 pub mod split;
 
@@ -23,7 +24,6 @@ use std::fs::{self, File};
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::remote::Place;
 use split::split;
 
 pub const INPUT: &str = "input_messages";
@@ -127,19 +127,7 @@ impl Manifest {
         let path = store.join("store.json");
         let text = fs::read(&path)
             .with_context(|| format!("{} is missing. Build the store first", path.display()))?;
-        Self::parse(&text)
-    }
-
-    pub async fn open(store: &Place) -> Result<Self> {
-        let text = store
-            .read("store.json")
-            .await
-            .context("The store is missing or incomplete. Build it first")?;
-        Self::parse(&text)
-    }
-
-    fn parse(text: &[u8]) -> Result<Self> {
-        let manifest: Self = serde_json::from_slice(text)?;
+        let manifest: Self = serde_json::from_slice(&text)?;
         ensure!(
             manifest.version == 1,
             "Unknown store version {}",

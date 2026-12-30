@@ -41,7 +41,7 @@ class Program:
         deadline = time.monotonic() + 60
         while not reachable(ready):
             if self.process.poll() is not None or time.monotonic() > deadline:
-                self.stop()
+                self.process.kill()
                 raise RuntimeError(f'{command[0]} did not start. See {log.name}')
             time.sleep(0.05)
 
@@ -78,11 +78,22 @@ def reachable(port):
         return False
 
 
-def clickhouse():
+def clickhouse(folder='db'):
+    """Tables on S3 are in the folder db_s3, because ClickHouse cannot start when their files are gone."""
     LAB.mkdir(exist_ok=True)
-    return Program([DATA / 'bin/clickhouse', 'server', f'--config-file={HERE / "clickhouse.xml"}'], PRIVATE,
-                   LAB_DB=f'{LAB}/db/', LAB_INPUT=f'{INPUT}/', LAB_LOG=f'{LAB}/clickhouse-server.log',
-                   LAB_CACHE=f'{LAB}/cache/', CLICKHOUSE_WATCHDOG_ENABLE='0')
+    text = (HERE / 'clickhouse.xml').read_text()
+    if folder == 'db':
+        # ClickHouse connects to every disk when it starts. Most tests run without the S3 server.
+        before, _, rest = text.partition('<storage_configuration>')
+        text = before + rest.partition('</storage_configuration>')[2]
+    config = LAB / f'{folder}.xml'
+    config.write_text(text)
+    program = Program(
+        [DATA / 'bin/clickhouse', 'server', f'--config-file={config}'], PRIVATE,
+        LAB_DB=f'{LAB}/{folder}/', LAB_INPUT=f'{INPUT}/', LAB_LOG=f'{LAB}/clickhouse-server.log',
+        LAB_CACHE=f'{LAB}/cache/', CLICKHOUSE_WATCHDOG_ENABLE='0')
+    ClickHouse(PRIVATE).run('CREATE DATABASE IF NOT EXISTS tracedb', {}, database='default')
+    return program
 
 
 def tracestore(store, *flags):
@@ -161,7 +172,6 @@ def native(sql, params, port=PRIVATE, **settings):
 def copy_tables(names):
     """Copy the files of finished tables from the shared server and attach them here."""
     shared, private = ClickHouse(SHARED), ClickHouse(PRIVATE)
-    private.query('CREATE DATABASE IF NOT EXISTS tracedb')
     for name in names:
         if private.query(f"EXISTS TABLE tracedb.{name}").strip() == '1':
             continue

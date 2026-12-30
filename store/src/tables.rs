@@ -1,5 +1,5 @@
 //! Open a store or an Iceberg snapshot as DataFusion tables.
-use anyhow::{Result, bail, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use datafusion::arrow::array::{Array, ArrayRef};
 use datafusion::arrow::compute::cast;
 use datafusion::arrow::datatypes::DataType;
@@ -21,7 +21,11 @@ use crate::functions;
 use crate::rebuild::Spans;
 use crate::remote::Place;
 use crate::snapshot::Snapshot;
-use crate::storage::{Layout, Manifest};
+use crate::storage::{
+    Layout,
+    parts::{LIST, Part, PartList},
+};
+use crate::union::Union;
 
 pub fn session() -> SessionContext {
     limited_session(None).expect("the default settings are valid")
@@ -68,44 +72,70 @@ async fn parquet(
     Ok(Arc::new(table.with_cache(cache)))
 }
 
+/// The tables of one part. `pieces` is missing if the store keeps inputs whole.
+pub struct PartTables {
+    pub spans: Arc<dyn TableProvider>,
+    pub summary: Arc<dyn TableProvider>,
+    pub steps: Option<Arc<dyn TableProvider>>,
+    pub pieces: Option<Arc<dyn TableProvider>>,
+}
+
+async fn open_part(ctx: &SessionContext, store: &Place, part: &Part) -> Result<PartTables> {
+    let layout = &part.manifest.layout;
+    let url = |name: &str| Ok::<_, anyhow::Error>([store.url(&part.file(name))?]);
+    let steps = parquet(ctx, &url("steps.parquet")?, &layout.by_run()).await?;
+    let summary = parquet(ctx, &url("summary.parquet")?, &layout.by_time()).await?;
+    if !part.manifest.shared_messages {
+        return Ok(PartTables {
+            spans: steps,
+            summary,
+            steps: None,
+            pieces: None,
+        });
+    }
+    let order = ["trace_id", "piece_id", "text"];
+    let texts = store.pieces(&part.file("pieces.parquet")).await?;
+    let spans = Spans::new(steps.clone(), &layout.shared, texts);
+    Ok(PartTables {
+        spans: Arc::new(spans),
+        summary,
+        steps: Some(steps),
+        pieces: Some(parquet(ctx, &url("pieces.parquet")?, &order).await?),
+    })
+}
+
 /// Add `{prefix}spans`, `{prefix}summary` and, if the store shares messages,
-/// `{prefix}steps` and `{prefix}pieces`.
-pub async fn add_store(ctx: &SessionContext, store: &Path, prefix: &str) -> Result<Manifest> {
+/// `{prefix}steps` and `{prefix}pieces`. Each table covers every part.
+pub async fn add_store(ctx: &SessionContext, store: &Path, prefix: &str) -> Result<PartList> {
     add_place(ctx, &Place::Local(store.into()), prefix).await
 }
 
 /// The same for a store in a folder or on S3.
-pub async fn add_place(ctx: &SessionContext, store: &Place, prefix: &str) -> Result<Manifest> {
-    let manifest = Manifest::open(store).await?;
+pub async fn add_place(ctx: &SessionContext, store: &Place, prefix: &str) -> Result<PartList> {
+    let text = store.read(LIST).await;
+    let list = PartList::parse(&text.context("Build the store first")?)?;
     store.register(ctx);
-    let steps = parquet(
-        ctx,
-        &[store.url("steps.parquet")?],
-        &manifest.layout.by_run(),
-    )
-    .await?;
-    let summary = parquet(
-        ctx,
-        &[store.url("summary.parquet")?],
-        &manifest.layout.by_time(),
-    )
-    .await?;
-    ctx.register_table(format!("{prefix}summary"), summary)?;
-    if !manifest.shared_messages {
-        ctx.register_table(format!("{prefix}spans"), steps)?;
-        return Ok(manifest);
+    let mut parts = Vec::with_capacity(list.parts.len());
+    for part in &list.parts {
+        parts.push(open_part(ctx, store, part).await?);
     }
-    let order = ["trace_id", "piece_id", "text"];
-    let pieces = parquet(ctx, &[store.url("pieces.parquet")?], &order).await?;
-    ctx.register_table(format!("{prefix}pieces"), pieces)?;
-    let spans = Spans::new(
-        steps.clone(),
-        &manifest.layout.shared,
-        store.pieces("pieces.parquet").await?,
-    );
-    ctx.register_table(format!("{prefix}steps"), steps)?;
-    ctx.register_table(format!("{prefix}spans"), Arc::new(spans))?;
-    Ok(manifest)
+    let add = |name: &str, tables: Option<Vec<Arc<dyn TableProvider>>>| -> Result<()> {
+        if let Some(tables) = tables {
+            ctx.register_table(format!("{prefix}{name}"), Arc::new(Union::new(tables)?))?;
+        }
+        Ok(())
+    };
+    add(
+        "spans",
+        parts.iter().map(|p| Some(p.spans.clone())).collect(),
+    )?;
+    add(
+        "summary",
+        parts.iter().map(|p| Some(p.summary.clone())).collect(),
+    )?;
+    add("steps", parts.iter().map(|p| p.steps.clone()).collect())?;
+    add("pieces", parts.iter().map(|p| p.pieces.clone()).collect())?;
+    Ok(list)
 }
 
 /// Add the same data files twice. `iceberg` uses iceberg-rust to plan and read

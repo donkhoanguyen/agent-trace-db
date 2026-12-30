@@ -106,7 +106,8 @@ async fn a_data_set_without_times_keeps_every_field() -> Result<()> {
     let out = folder.path().join("store");
     store(&out, vec![attempts()], attempt_layout()).await?;
     let ctx = tables::session();
-    let manifest = tables::add_store(&ctx, &out, "").await?;
+    let manifest = Manifest::read(&out)?;
+    tables::add_store(&ctx, &out, "").await?;
     assert_eq!(manifest.layout, attempt_layout());
     assert_eq!((manifest.pieces, manifest.piece_uses), (2, 3));
     let source = futures::stream::iter([Ok(attempts())]);
@@ -153,8 +154,8 @@ async fn an_old_store_without_a_layout_still_opens() -> Result<()> {
     let mut json: serde_json::Value = serde_json::from_slice(&std::fs::read(&path)?)?;
     json.as_object_mut().unwrap().remove("layout").unwrap();
     std::fs::write(&path, json.to_string())?;
-    let manifest = tables::add_store(&tables::session(), &out, "").await?;
-    assert_eq!(manifest.layout, Layout::default());
+    let list = tables::add_store(&tables::session(), &out, "").await?;
+    assert_eq!(list.parts[0].manifest.layout, Layout::default());
     Ok(())
 }
 

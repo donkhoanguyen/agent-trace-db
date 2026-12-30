@@ -89,6 +89,9 @@ enum Action {
         /// Megabytes that sorting, grouping and rebuilding may use together.
         #[arg(long, default_value_t = 4096)]
         memory_mb: usize,
+        /// Another store, with table names that start with `control_`.
+        #[arg(long)]
+        control: Option<String>,
     },
     /// Answer JSON requests from stdin. The speed test uses this.
     Serve {
@@ -170,7 +173,7 @@ async fn main() -> Result<()> {
         Action::Http { memory_mb, .. } => Some(memory_mb << 20),
         _ => None,
     })?;
-    let manifest = tables::add_place(&ctx, &Place::open(&cli.store)?, "").await?;
+    let list = tables::add_place(&ctx, &Place::open(&cli.store)?, "").await?;
     let sql = |text: &str| text.replace("{table}", "spans");
     match cli.command {
         Action::Build { .. } => unreachable!("handled above"),
@@ -178,19 +181,15 @@ async fn main() -> Result<()> {
             let rows = if is_iceberg(&from) {
                 let snapshot = Snapshot::open(&from).await?;
                 ensure!(
-                    snapshot.id == manifest.snapshot,
+                    list.parts.len() > 1 || snapshot.id == list.parts[0].manifest.snapshot,
                     "The store came from another snapshot"
                 );
                 tables::verify(&ctx, &snapshot).await?
             } else {
                 let source = files::rows(files::list(&from)?);
-                tables::verify_rows(&ctx, &manifest.layout, source).await?
+                tables::verify_rows(&ctx, &list.parts[0].manifest.layout, source).await?
             };
-            ensure!(
-                rows as u64 == manifest.rows,
-                "Expected {} rows",
-                manifest.rows
-            );
+            ensure!(rows as u64 == list.rows(), "Expected {} rows", list.rows());
             println!("All fields match in {rows} steps. The summary matches too.");
             Ok(())
         }
@@ -237,8 +236,14 @@ async fn main() -> Result<()> {
             listen,
             queries,
             waiting,
+            control,
             ..
-        } => http::listen(ctx, listen, http::Limits { queries, waiting }).await,
+        } => {
+            if let Some(path) = control {
+                tables::add_place(&ctx, &Place::open(&path)?, "control_").await?;
+            }
+            http::listen(ctx, listen, http::Limits { queries, waiting }).await
+        }
         Action::Serve { iceberg, control } => {
             if let Some(path) = iceberg {
                 tables::add_iceberg(&ctx, &path).await?;

@@ -66,7 +66,7 @@ impl Place {
         Ok(match self {
             Self::Local(folder) => folder.canonicalize()?.join(name).display().to_string(),
             Self::Remote { bucket, prefix, .. } => {
-                format!("{bucket}{}", prefix.clone().join(name))
+                format!("{bucket}{}", under(prefix, name))
             }
         })
     }
@@ -79,7 +79,7 @@ impl Place {
                 std::fs::read(&path).with_context(|| path.display().to_string())
             }
             Self::Remote { prefix, client, .. } => {
-                let key = prefix.clone().join(name);
+                let key = under(prefix, name);
                 let found = client.get(&key).await.with_context(|| key.to_string())?;
                 Ok(found.bytes().await?.to_vec())
             }
@@ -90,11 +90,17 @@ impl Place {
         Ok(match self {
             Self::Local(folder) => PieceFile::open(&folder.join(name))?,
             Self::Remote { prefix, client, .. } => {
-                let key = prefix.clone().join(name);
+                let key = under(prefix, name);
                 let size = client.head(&key).await?.size;
                 ensure!(size > 0, "{key} is empty");
                 PieceFile::open_remote(client.clone(), key, size).await?
             }
         })
     }
+}
+
+/// `name` can contain folders, such as `parts/3/steps.parquet`.
+fn under(prefix: &Key, name: &str) -> Key {
+    name.split('/')
+        .fold(prefix.clone(), |key, part| key.join(part))
 }

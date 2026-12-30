@@ -26,19 +26,21 @@ def main():
         for wait in args.delays:
             lab.control(f'delay/{wait}')
             # New processes, so every delay starts with empty caches.
-            with lab.clickhouse(), lab.tracestore('s3://lab/store'):
+            with lab.clickhouse('db_s3'), lab.tracestore('s3://lab/store'):
                 opened = lab.counts()
                 out.writerow([wait, 'open', 'store_s3', 0, 'all', '', 0, '', '', *numbers(opened)])
-                native, store = ClickHouse(lab.PRIVATE), lab.Store()
+                native, store, shared = ClickHouse(lab.PRIVATE), lab.Store(), ClickHouse(lab.SHARED)
                 for name in args.questions:
                     designs = {
                         'store_s3': (store, questions.ours(name)),
-                        'clickhouse_s3_tables': (native, questions.native(name, 's3_spans_trace', 's3_split_time')),
+                        'clickhouse_s3_tables': (native, questions.native(name, 's3_trace', 's3_time')),
+                        # The second read of the same block comes from a copy on the local disk.
+                        'clickhouse_s3_tables_cached': (native, questions.native(name, 'cached_trace', 'cached_time')),
                         'clickhouse_s3_our_files': (native, questions.on_s3(name, 'store')),
                     }
                     examples = questions.examples(name)
                     for i, (bucket, rows, params) in enumerate(examples):
-                        expected = native.run(questions.native(name), params)
+                        expected = shared.run(questions.native(name), params)
                         for repeat in range(args.repeats + 1):
                             for design, (engine, sql) in designs.items():
                                 if sql is None:
