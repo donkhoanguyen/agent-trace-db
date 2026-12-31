@@ -84,3 +84,14 @@ Each cell shows **median / 95th percentile** in milliseconds. The 95th percentil
 ClickHouse answered all three questions faster during writes. Tracestore spent less time on the inserts. Its median was 0.2621 s and one took over a second. ClickHouse's median was 0.5523 s and 15 took over a second. Both caught up before the last scheduled insert. This test covers one reader and one writer. It does not measure searches or sustained load over hours.
 
 [Query times](live.tsv) · [Write times](live_writes.tsv)
+
+## Interrupted writes
+
+We sent SIGKILL at selected system calls with [the test script](../../../study/stage2.1/writes/bench.py). Both the steps and summary counts agreed after every stop.
+
+- Of 24 killed appends, 22 left 500,278 steps and two left 501,278. Every retry ended with 501,278.
+- All 39 killed merges left 502,278 steps. The retry preserved that count.
+
+These [63 stops](kill.tsv) check process death and retry. They do not simulate a power cut or check every possible point in a write. The [Rust tests](../../../store/tests/writes.rs) also compare content with a fresh build, keep a query open through a merge, race 12 appends with four merges and stop writers at varying times.
+
+The next comparison should include the same word index on both sides. Repeat the slow inserts and measure longer loads with several readers before choosing a merge schedule.
