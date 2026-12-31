@@ -44,6 +44,9 @@ enum Action {
     Index,
     /// Add new steps as one more part. They can come in any order.
     Append {
+        /// Leave all merging to the compact command.
+        #[arg(long)]
+        no_auto_merge: bool,
         /// Parquet files, or one Iceberg metadata.json file. The fields must match the store.
         #[arg(long, required = true, num_args = 1..)]
         from: Vec<PathBuf>,
@@ -214,8 +217,17 @@ async fn main() -> Result<()> {
             }
             return Ok(());
         }
-        Action::Append { from } => {
-            let done = write::append(local(&cli.store)?, &Source::open(from).await?).await?;
+        Action::Append {
+            from,
+            no_auto_merge,
+        } => {
+            let store = local(&cli.store)?;
+            let source = Source::open(from).await?;
+            let done = if *no_auto_merge {
+                write::append_only(store, &source).await?
+            } else {
+                write::append(store, &source).await?
+            };
             println!("{}", serde_json::to_string(&done)?);
             return Ok(());
         }

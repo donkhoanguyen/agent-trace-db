@@ -57,6 +57,7 @@ class Peak:
 class Test:
     def __init__(self, args):
         self.data, self.out, self.binary = args.data, args.out, args.tracestore
+        self.auto = getattr(args, 'auto', False)
         self.files = args.data / f'{PREFIX}files'
         self.http = ClickHouse(args.port)
         self.out.mkdir(parents=True, exist_ok=True)
@@ -75,6 +76,8 @@ class Test:
 
     def run(self, store, *args):
         """Run one command. Return its answer, seconds, peak memory and peak disk use."""
+        if args[0] == 'append' and not self.auto:
+            args = (*args, '--no-auto-merge')
         with Peak([store]) as peak:
             start = time.perf_counter()
             process = subprocess.Popen([self.binary, '--store', store, *map(str, args)],
@@ -290,6 +293,7 @@ def grow(test):
     times = test.writer('parts', ['later_parts', 'clickhouse_parts', 'question', 'item', 'program', 'repeat', 'ms', 'bytes'])
     writes = test.writer('grow', ['program', 'batch', 'seconds', 'parts', 'disk_bytes', 'peak_memory'])
     merges = test.writer('merge', ['program', 'what', 'seconds', 'before_bytes', 'peak_bytes', 'after_bytes', 'peak_memory'])
+    bounds = test.writer('bounds', ['batches', 'parts', 'item', 'outside_range']) if test.auto else None
     store, chosen = test.fresh('grow'), runs(test)
     full, small = test.fill('grow')
     engine = Tracestore(test.binary, store)
@@ -297,6 +301,15 @@ def grow(test):
     for i in range(len(files) + 1):
         if i in stops:
             ask(test, engine, full, small, chosen, 5, times, i, test.disk('grow')[0])
+            if bounds:
+                # How many scans could a minimum and maximum run ID rule out?
+                listing = json.loads((store / 'store.json').read_text())
+                ranges = []
+                for part in listing.get('parts', [dict(folder='.')]):
+                    path = (store / part['folder'] / 'summary.parquet').relative_to(test.data)
+                    ranges.append(test.ch(f"SELECT min(trace_id), max(trace_id) FROM file('{path}')").split())
+                for item, run in enumerate(chosen):
+                    bounds(i, len(ranges), item, sum(not low <= run <= high for low, high in ranges))
         if i < len(files):
             text, seconds, memory, _ = test.run(store, 'append', '--from', files[i])
             writes('tracestore', i, seconds, json.loads(text)['parts'], size(store), memory)
@@ -309,8 +322,9 @@ def grow(test):
     shutil.rmtree(many, ignore_errors=True)
     shutil.copytree(store, many, copy_function=os.link)
     before = size(many)
+    before_small = len(json.loads((many / 'store.json').read_text())['parts'])
     text, seconds, memory, peak = test.run(many, 'compact', '--below', 50)
-    assert json.loads(text)['parts'] == 2
+    assert 2 <= json.loads(text)['parts'] <= (before_small if test.auto else 2)
     merges('tracestore', 'small parts', seconds, before, peak, size(many), memory)
     engine_many = Tracestore(test.binary, many)
     ask(test, engine_many, full, small, chosen, 5, times, 'small parts merged', test.disk('grow')[0])
@@ -319,9 +333,10 @@ def grow(test):
     before = size(store)
     engine = Tracestore(test.binary, store)
     assert engine_count(engine, 'SELECT count(*) FROM spans') == 626_278
+    before_parts = len(json.loads((store / 'store.json').read_text())['parts'])
     # The program that answers queries still has the old parts open, so they stay.
     text, seconds, memory, peak = test.run(store, 'compact')
-    assert json.loads(text)['cleaned']['in_use'] == len(files) + 1
+    assert json.loads(text)['cleaned']['in_use'] == before_parts
     merges('tracestore', 'all parts, reader open', seconds, before, peak, size(store), memory)
     ask(test, engine, full, small, chosen, 1, lambda *_: None)
     assert json.loads(test.run(store, 'compact')[0])['cleaned']['in_use'] == 0
@@ -357,7 +372,7 @@ def live(test):
 
     def ours(i, path):
         test.run(store, 'append', '--from', path)
-        if i % 20 == 19:  # ClickHouse merges by itself. We must ask for it.
+        if not test.auto and i % 20 == 19:  # Original manual schedule.
             merging.append(subprocess.Popen([test.binary, '--store', store, 'compact', '--below', '50'],
                                             stdout=subprocess.DEVNULL))
 
@@ -456,6 +471,37 @@ def kill(test):
     shutil.rmtree(test.store('kill'))
 
 
+def interrupt(test):
+    """Stop the first automatic merge after the fifth append is durable."""
+    assert test.auto
+    write = test.writer('interrupt', ['call', 'number', 'steps', 'parts', 'after_retry'])
+    paths = [path for path, *_ in batches(test, 'small')][:5]
+    # Linux arm64 uses renameat. Other platforms may use rename instead.
+    call = 'renameat' if os.uname().machine == 'aarch64' else 'rename'
+    for number in (3, 4):
+        store = test.fresh('interrupt')
+        for path in paths[:-1]:
+            test.run(store, 'append', '--from', path)
+        args = ['append', '--from', paths[-1]]
+        done = subprocess.run(['strace', '-f', '-qq', '-o', '/dev/null', '-e', f'trace={call}',
+                               '-e', f'inject={call}:signal=SIGKILL:when={number}',
+                               test.binary, '--store', store, *args])
+        assert done.returncode in (-signal.SIGKILL, 128 + signal.SIGKILL)
+        parts = len(json.loads((store / 'store.json').read_text())['parts'])
+        assert parts in (2, 6)
+        rows = 626_278 - LATER + 5 * SMALL
+        keys = 'SELECT trace_id, span_id FROM {} ORDER BY start_time, trace_id, span_id'
+        expected = test.http.run(keys.format('split_time') + f' LIMIT {rows}', {}).digest
+        engine = Tracestore(test.binary, store)
+        assert engine.run(keys.format('spans'), {}).digest == expected
+        result = json.loads(test.run(store, *args)[0])
+        assert result['added'] == 0 and result['parts'] == 2
+        assert engine.run(keys.format('spans'), {}).digest == expected
+        engine.close()
+        write(call, number, rows, parts, result['parts'])
+        shutil.rmtree(store)
+
+
 def clean(test):
     for name in ('append', 'grow', 'live'):
         test.drop(name)
@@ -466,8 +512,9 @@ def clean(test):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    tests = dict(prepare=prepare, append=append, grow=grow, live=live, kill=kill, clean=clean)
+    tests = dict(prepare=prepare, append=append, grow=grow, live=live, kill=kill, interrupt=interrupt, clean=clean)
     parser.add_argument('test', choices=tests)
+    parser.add_argument('--auto', action='store_true', help='use automatic merges instead of the original schedule')
     parser.add_argument('--data', type=Path, required=True, help='the folder .local/input of the ClickHouse server')
     parser.add_argument('--out', type=Path, default=ROOT / 'results/stage2.1/writes')
     parser.add_argument('--tracestore', type=Path, default=ROOT / 'target/release/tracestore')

@@ -1,4 +1,8 @@
-"""Repeat the Writes append sequence with a word index on every tracestore part."""
+"""Repeat the Writes append sequence with a word index on every tracestore part.
+
+Without --auto no merge runs, like the published append times. With --auto the time of
+an append includes the merges that it starts.
+"""
 import argparse
 import csv
 import json
@@ -15,7 +19,9 @@ def measure(test):
     with reference.open() as file:
         sizes = {(int(r['batch_steps']), int(r['batch'])): int(r['text_bytes'])
                  for r in csv.DictReader(file, delimiter='\t') if r['design'] == 'tracestore'}
-    write = test.writer('indexed', ['batch_steps', 'batch', 'text_bytes', 'seconds', 'index_bytes'])
+    write = test.writer(
+        'indexed_auto' if test.auto else 'indexed',
+        ['batch_steps', 'batch', 'text_bytes', 'seconds', 'merges', 'parts', 'index_bytes'])
     store = test.fresh('append')
     total = 626_278 - writes.LATER
     keys = 'SELECT trace_id, span_id FROM {} ORDER BY start_time, trace_id, span_id'
@@ -25,10 +31,12 @@ def measure(test):
             for i, (path, steps, text) in enumerate(writes.batches(test, f'size{count}')):
                 assert steps == count and sizes.pop((steps, i)) == text
                 result, seconds, *_ = test.run(store, 'append', '--from', path)
-                assert json.loads(result)['added'] == steps
+                done = json.loads(result)
+                assert done['added'] == steps and (test.auto or not done['merges'])
                 parts = json.loads((store / 'store.json').read_text())['parts']
-                index = store / parts[-1]['folder'] / 'words.parquet'
-                write(steps, i, text, seconds, index.stat().st_size)
+                # Every part has an index, also a part that an automatic merge made.
+                index = sum((store / part['folder'] / 'words.parquet').stat().st_size for part in parts)
+                write(steps, i, text, seconds, done['merges'], len(parts), index)
             total += count * number
             expected = test.http.run(keys.format('split_time') + f' LIMIT {total}', {})
             assert engine.run(keys.format('spans'), {}).digest == expected.digest
@@ -42,6 +50,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--data', type=Path, required=True, help='ClickHouse input folder')
     parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--auto', action='store_true', help='let appends merge small parts')
     parser.add_argument('--port', type=int, default=19091)
     parser.add_argument('--tracestore', type=Path, default=ROOT / 'target/release/tracestore')
     args = parser.parse_args()

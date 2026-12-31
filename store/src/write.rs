@@ -83,11 +83,12 @@ fn usual_layout(list: &PartList) -> Result<()> {
 
 #[derive(Debug, Serialize)]
 pub struct Appended {
-    /// None if the store already had every step.
+    /// Initially published folder. A merge may already have replaced it.
     pub part: Option<String>,
     pub added: usize,
     /// Steps that the store or this batch already had, with the same content.
     pub repeated: usize,
+    pub merges: usize,
     pub parts: usize,
     pub cleaned: Cleaned,
 }
@@ -96,6 +97,18 @@ pub struct Appended {
 /// trace_id and span_id as a stored one is skipped if every field is the same.
 /// If any field differs, nothing is added.
 pub async fn append(store: &Path, source: &Source) -> Result<Appended> {
+    let mut done = append_only(store, source).await?;
+    // The append is durable and the writer lock is free. Maintenance cannot undo it.
+    if done.parts >= FAN_IN
+        && let Err(error) = maintain(store, &mut done).await
+    {
+        eprintln!("Append committed. Automatic merge failed: {error:#}");
+    }
+    Ok(done)
+}
+
+/// Publish without automatic merging.
+pub async fn append_only(store: &Path, source: &Source) -> Result<Appended> {
     let mut writer = Writer::open(store).await?;
     usual_layout(&writer.list)?;
     let shared = writer.list.shared_messages();
@@ -135,7 +148,11 @@ pub async fn append(store: &Path, source: &Source) -> Result<Appended> {
         added: batch.len(),
         repeated,
         parts: writer.list.parts.len(),
-        cleaned: writer.clean_if_idle()?,
+        merges: 0,
+        cleaned: writer.clean_if_idle().unwrap_or_else(|error| {
+            eprintln!("Append committed. Cleanup failed: {error:#}");
+            Cleaned::default()
+        }),
     })
 }
 
@@ -222,25 +239,80 @@ pub struct Compacted {
     pub cleaned: Cleaned,
 }
 
+// Five parts in [5^k, 5^(k+1)) rows produce one part in the next tier.
+const FAN_IN: usize = 5;
+
+fn tier_of(rows: u64) -> u32 {
+    rows.max(1).ilog(FAN_IN as u64)
+}
+
+fn full_tier(list: &PartList) -> Option<u32> {
+    let mut counts = std::collections::BTreeMap::new();
+    for part in &list.parts {
+        let tier = tier_of(part.manifest.rows);
+        *counts.entry(tier).or_insert(0usize) += 1;
+    }
+    counts
+        .into_iter()
+        .find(|(_, n)| *n >= FAN_IN)
+        .map(|(tier, _)| tier)
+}
+
+async fn maintain(store: &Path, done: &mut Appended) -> Result<()> {
+    if full_tier(&PartList::read(store)?).is_none() {
+        return Ok(());
+    }
+    let _only_merge = lock_compact(store).await?;
+    loop {
+        // A competing writer may already have merged these parts.
+        let list = PartList::read(store)?;
+        done.parts = list.parts.len();
+        let Some(tier) = full_tier(&list) else {
+            return Ok(());
+        };
+        let result = merge(store, |rows, _| tier_of(rows) == tier, FAN_IN).await?;
+        done.merges += 1;
+        done.parts = result.parts;
+        done.cleaned.deleted += result.cleaned.deleted;
+        done.cleaned.in_use = result.cleaned.in_use;
+    }
+}
+
 /// Merge parts into one. `below` limits this to parts with fewer bytes.
 /// Queries and appends continue meanwhile.
 pub async fn compact(store: &Path, below: Option<u64>) -> Result<Compacted> {
     let _only_merge = lock_compact(store).await?;
-    // Appends only add parts, and we are the only merge. So the parts that we read now
-    // are still in the list when we publish.
+    merge(
+        store,
+        |_, folder| {
+            let mut bytes = 0;
+            for name in ["steps.parquet", "pieces.parquet", "summary.parquet"] {
+                let path = folder.join(name);
+                bytes += path.metadata().map_or(0, |file| file.len());
+            }
+            below.is_none_or(|limit| bytes < limit)
+        },
+        usize::MAX,
+    )
+    .await
+}
+
+// The caller holds compact.lock. Appends can only add to our list.
+async fn merge(
+    store: &Path,
+    select: impl Fn(u64, &Path) -> bool,
+    limit: usize,
+) -> Result<Compacted> {
     let (list, held) = hold(store, |_| false)?;
     usual_layout(&list)?;
-    let mut chosen = Vec::new();
-    for (part, folder) in list.parts.iter().zip(list.folders(store)) {
-        let mut bytes = 0;
-        for name in ["steps.parquet", "pieces.parquet", "summary.parquet"] {
-            let path = folder.join(name);
-            bytes += path.metadata().map_or(0, |file| file.len());
-        }
-        if below.is_none_or(|limit| bytes < limit) {
-            chosen.push((part.clone(), folder));
-        }
-    }
+    let chosen: Vec<_> = list
+        .parts
+        .iter()
+        .cloned()
+        .zip(list.folders(store))
+        .filter(|(part, folder)| select(part.manifest.rows, folder))
+        .take(limit)
+        .collect();
     if chosen.len() < 2 {
         drop(held);
         let writer = Writer::open(store).await?;

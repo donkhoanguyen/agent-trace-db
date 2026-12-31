@@ -385,3 +385,148 @@ async fn new_steps_need_the_fields_of_the_store() -> Result<()> {
     assert!(matches!(kind, DataType::Utf8 | DataType::Utf8View));
     holds(&out, 2).await
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn automatic_merges_keep_the_original_reader_and_every_step() -> Result<()> {
+    let folder = tempdir()?;
+    let out = folder.path().join("store");
+    store(steps(1, STEPS, 20), &out, true).await?;
+    let old = session();
+    add_store(&old, &out, "").await?;
+    let mut tasks = Vec::new();
+    for run in 1..25 {
+        let out = out.clone();
+        let rows = pick(run * STEPS..(run + 1) * STEPS);
+        tasks.push(tokio::spawn(async move { add(&out, &rows).await }));
+    }
+    let mut merges = 0;
+    for task in tasks {
+        merges += task.await??.merges;
+    }
+    assert_eq!(merges, 6);
+    let list = PartList::read(&out)?;
+    assert_eq!(list.parts.len(), 1);
+    assert_eq!(count(&old, "spans").await?, STEPS);
+    assert!(out.join("steps.parquet").exists());
+    drop(old);
+    holds(&out, 25).await?;
+    let fresh = folder.path().join("fresh");
+    let built = store(steps(25, 512, 20), &fresh, true).await?;
+    let merged = &list.parts[0].manifest;
+    assert_eq!(
+        merged,
+        &Manifest {
+            source: merged.source.clone(),
+            ..built
+        }
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_failed_automatic_merge_does_not_fail_the_append() -> Result<()> {
+    let folder = tempdir()?;
+    let out = folder.path().join("store");
+    store(steps(1, STEPS, 20), &out, true).await?;
+    for run in 1..4 {
+        add(&out, &pick(run * STEPS..(run + 1) * STEPS)).await?;
+    }
+    let lock = out.join("compact.lock");
+    fs::remove_file(&lock)?;
+    fs::create_dir(&lock)?;
+    let batch = pick(4 * STEPS..5 * STEPS);
+    let done = add(&out, &batch).await?;
+    assert_eq!((done.added, done.parts, done.merges), (STEPS, 5, 0));
+    holds(&out, 5).await?;
+    fs::remove_dir(lock)?;
+    let retry = add(&out, &batch).await?;
+    assert_eq!((retry.added, retry.parts, retry.merges), (0, 1, 1));
+    holds(&out, 5).await
+}
+
+#[tokio::test]
+async fn manual_mode_preserves_parts_until_compact() -> Result<()> {
+    let folder = tempdir()?;
+    let out = folder.path().join("store");
+    store(steps(1, STEPS, 20), &out, true).await?;
+    for run in 1..5 {
+        let rows = pick(run * STEPS..(run + 1) * STEPS);
+        let path = parquet(&folder.path().join("batch.parquet"), &rows)?;
+        let status = Command::new(env!("CARGO_BIN_EXE_tracestore"))
+            .arg("--store")
+            .arg(&out)
+            .args(["append", "--no-auto-merge", "--from"])
+            .arg(path)
+            .stdout(std::process::Stdio::null())
+            .status()?;
+        assert!(status.success());
+    }
+    assert_eq!(PartList::read(&out)?.parts.len(), 5);
+    assert_eq!(compact(&out, None).await?.merged, 5);
+    holds(&out, 5).await
+}
+
+/// The answers of a few searches, as text.
+async fn searches(ctx: &SessionContext) -> Result<Vec<String>> {
+    let mut out = Vec::new();
+    for word in ["error", "plain", "49", "Error", "absent"] {
+        let any = [INPUT, "output_messages", "tool_arguments", "tool_result"]
+            .map(|field| format!("has_token({field}, '{word}')"))
+            .join(" OR ");
+        for sql in [
+            format!(
+                "SELECT span_id, start_time FROM spans WHERE {any}
+                 ORDER BY start_time DESC, span_id LIMIT 20"
+            ),
+            format!("SELECT span_id, {INPUT} FROM spans WHERE {any} ORDER BY span_id"),
+            format!("SELECT count(*) FROM spans WHERE {any}"),
+        ] {
+            let mut text = Vec::new();
+            for batch in ctx.sql(&sql).await?.collect().await? {
+                tracestore::tsv::write_rows(&batch, &mut text)?;
+            }
+            out.push(String::from_utf8(text)?);
+        }
+    }
+    Ok(out)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_automatic_merge_indexes_the_new_part_and_keeps_every_search_right() -> Result<()> {
+    let folder = tempdir()?;
+    let out = folder.path().join("store");
+    store(steps(1, STEPS, 20), &out, true).await?;
+    let mut before = None;
+    for runs in 2..=6 {
+        let done = add(&out, &pick((runs - 1) * STEPS..runs * STEPS)).await?;
+        let expected = match runs {
+            5 => (1, 1),
+            6 => (0, 2),
+            runs => (0, runs),
+        };
+        assert_eq!((done.merges, done.parts), expected);
+        for part in PartList::read(&out)?.folders(&out) {
+            assert!(part.join("words.parquet").exists(), "{}", part.display());
+        }
+        // A store that keeps inputs whole has no index and never searches pieces.
+        let whole = folder.path().join(format!("whole-{runs}"));
+        store(steps(runs, 512, 20), &whole, false).await?;
+        let control = session();
+        add_store(&control, &whole, "").await?;
+        let expected = searches(&control).await?;
+        assert!(expected[1].lines().count() > 10);
+        let ctx = session();
+        add_store(&ctx, &out, "").await?;
+        assert_eq!(searches(&ctx).await?, expected, "{runs} runs");
+        // A reader that opened the four parts still finds the same steps after the merge.
+        match runs {
+            4 => before = Some((ctx, expected)),
+            5 => {
+                let (old, expected) = before.take().expect("opened with four parts");
+                assert_eq!(searches(&old).await?, expected);
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
