@@ -2,13 +2,15 @@
 
 # TraceDB
 
-**TL;DR: Stage 2 results.** We built our own trace store in Rust and [compared it with ClickHouse](results/stage2/README.md) on all 626,278 Exgentic steps. Every answer matched.
+**TL;DR: our store opens agent runs faster than ClickHouse. ClickHouse is still the better general choice.** We built a trace store in Rust and [tested it against ClickHouse](results/stage2.1/README.md) on all 626,278 Exgentic steps. Every answer matched.
 
-- **Size:** our store uses 363 MB. ClickHouse uses 1.31 GB, or 1.07 GB without its word index. Saving each repeated message once per run cut our own store by 19%. The rest of the gap comes from the file format and layout.
-- **Opening a run:** our store was faster on 8 of 15 runs, all with small answers. ClickHouse was faster on the other 7. Part of its lead on large answers comes from how each program sends them.
-- **Word search:** ClickHouse's word index is far faster. It took 13 ms for `error` and 7 ms for `walrus`. Our store took 606 and 3,336 ms.
+- **Opening a run:** our store was faster on all 15 test runs over a local TCP connection. The median was 8.0 ms, against 11.7 ms for ClickHouse.
+- **Word search:** a rare word takes about 7 ms in both. For a common word, ClickHouse took 12 ms and our store took 31 ms.
+- **Totals:** ClickHouse is faster. Model totals took 23 ms, against 38 ms for our store.
+- **Size:** our store uses 485 MB with its word index. ClickHouse uses 1.31 GB. On [two other data sets](results/stage2.1/proof/README.md#swe-agent-and-agentlogs), ClickHouse was 3% to 5% smaller than our store.
+- **New data:** our store can [add steps while queries run](results/stage2.1/writes/README.md). ClickHouse answers faster during those writes.
 
-We tested one machine, local files, warm caches and one query at a time. Next, we will search the saved messages directly and send large answers faster. We still need to test new data, S3 and several users. [Read the Stage 2 write-up](docs/stage-2.md).
+We used one machine and a local imitation of S3. We still need to test Amazon S3, long loads and power cuts. Next, we want to use the traces to find repeated work in agent runs. [Read the Stage 2.1 write-up](docs/stage-2.1.md).
 
 ## What can you do with TraceDB?
 
@@ -19,7 +21,7 @@ We call the record of a run a **trace**. Each recorded step, such as a model cal
 ## The three stages
 
 1. **Test ClickHouse (done).** We loaded three public data sets and tried different ways to store the same steps. We measured query time and disk use. The [first test](results/exgentic/README.md) looked at one run. The [second test](results/study/README.md) included runs with up to 1,214 steps. The [third test](results/swe/README.md) checked whether the speed gain held for coding agents. The [full test](results/full/README.md) used all 526 source files and checked where ClickHouse stored every run.
-2. **Build a trace database in Rust (first version done).** Our store uses Apache DataFusion, a library that runs SQL. We compared it with the best ClickHouse design from Stage 1.5. The [write-up](docs/stage-2.md) explains the design and how to try it. The [results](results/stage2/README.md) show where each program wins.
+2. **Build a trace database in Rust (done).** Our store uses Apache DataFusion, a library that runs SQL. [Stage 2](docs/stage-2.md) explains the design and the [first results](results/stage2/README.md). [Stage 2.1](docs/stage-2.1.md) added new data, a word index, S3 and several users. Its [results](results/stage2.1/README.md) show where each program wins.
 3. **Compare with SmithDB (optional).** If we can get access and run the same tests at a reasonable cost, publish the results alongside the other two. List any differences in hardware or test conditions.
 
 ## Earlier results
