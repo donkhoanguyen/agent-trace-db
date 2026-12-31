@@ -92,6 +92,17 @@ async fn plans_rebuild_only_when_asked_and_keep_run_order() -> Result<()> {
         plan("SELECT * FROM spans WHERE trace_id = '0007' ORDER BY start_time, span_id").await;
     assert!(full.contains("RebuildExec"), "{full}");
     assert!(!full.contains("SortExec"), "{full}");
+    // One run is one sorted stream. Splitting and merging it again only costs time.
+    for step in ["SortPreservingMergeExec", "RepartitionExec"] {
+        assert!(!full.contains(step), "{full}");
+    }
+    // Several streams need the merge. It must see piece numbers, not joined inputs.
+    let all = plan("SELECT * FROM spans ORDER BY trace_id, start_time, span_id LIMIT 3").await;
+    let place = |name: &str| all.find(name).unwrap_or(usize::MAX);
+    assert!(
+        place("RebuildExec") < place("SortPreservingMergeExec"),
+        "{all}"
+    );
     Ok(())
 }
 
@@ -113,5 +124,42 @@ async fn serve_frames_answers_and_survives_errors() -> Result<()> {
     assert_eq!(lines[4], "0");
     assert!(lines[5].contains("error"));
     assert_eq!(lines[6..], ["0", r#"{"rows":100}"#]);
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn long_answers_keep_their_order() -> Result<()> {
+    let folder = tempdir()?;
+    let out = folder.path().join("store");
+    store(steps(2, 50, 50_000), &out, true).await?;
+    let mut live = Live::open(session(), Place::Local(out)).await?;
+    // Several threads write this answer of more than 100 MB.
+    let sql = "SELECT * FROM spans ORDER BY trace_id, start_time, span_id";
+    let mut answer = Vec::new();
+    serve(
+        &mut live,
+        Cursor::new(format!("{{\"sql\": \"{sql}\"}}\n")),
+        &mut answer,
+    )
+    .await?;
+    let (mut rest, mut text, mut chunks) = (&answer[..], Vec::new(), 0);
+    loop {
+        let end = rest.iter().position(|b| *b == b'\n').unwrap();
+        let length: usize = str::from_utf8(&rest[..end])?.parse()?;
+        rest = &rest[end + 1..];
+        if length == 0 {
+            break;
+        }
+        text.extend_from_slice(&rest[..length]);
+        rest = &rest[length..];
+        chunks += 1;
+    }
+    assert_eq!(rest, b"{\"rows\":100}\n");
+    assert!(chunks > 4);
+    let mut expected = Vec::new();
+    for batch in steps(2, 50, 50_000) {
+        tsv::write_rows(&batch, &mut expected)?;
+    }
+    assert!(text == expected);
     Ok(())
 }

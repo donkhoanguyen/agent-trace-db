@@ -65,7 +65,13 @@ fn session_with(config: SessionConfig, memory: Option<usize>) -> Result<SessionC
     if let Some(bytes) = memory {
         runtime = runtime.with_memory_limit(bytes, 1.0);
     }
-    let ctx = SessionContext::new_with_config_rt(config, runtime.build_arc()?);
+    let state = SessionStateBuilder::new()
+        .with_config(config)
+        .with_runtime_env(runtime.build_arc()?)
+        .with_default_features()
+        .with_physical_optimizer_rule(Arc::new(crate::rebuild::RebuildLast))
+        .build();
+    let ctx = SessionContext::new_with_state(state);
     functions::register(&ctx);
     Ok(ctx)
 }
@@ -130,7 +136,15 @@ async fn open_part(ctx: &SessionContext, store: &Place, part: &Part) -> Result<P
     }
     let order = ["trace_id", "piece_id", "text"];
     let texts = store.pieces(&part.file("pieces.parquet")).await?;
-    let spans = Spans::new(steps.clone(), &layout.shared, texts);
+    let search = match store {
+        Place::Local(folder) => Some(crate::search::Search::open(
+            &folder.join(&part.folder),
+            layout,
+        )?),
+        // Remote stores use the regular expression evaluator on rebuilt rows.
+        Place::Remote { .. } => None,
+    };
+    let spans = Spans::new(steps.clone(), &layout.shared, texts, search);
     Ok(PartTables {
         spans: Arc::new(spans),
         summary,

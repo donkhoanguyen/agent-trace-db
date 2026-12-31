@@ -1,0 +1,39 @@
+{
+  "started": "2026-12-31T03:39:57Z",
+  "machine": {
+    "system": "Linux",
+    "kernel": "7.0.0-1013-oracle",
+    "processor": "aarch64",
+    "cores": 4,
+    "memory": "24548036 kB"
+  },
+  "commit": "9cec4c91fd357da1e389ecdf53694b4ef71d0ec7",
+  "uncommitted_changes": false,
+  "before_sha256": "20631e1b92744f8186c10760de358f194bf752fb9c5be7140bdfca2aff3cd698",
+  "after_sha256": "5f9f31af20c5741221a07615c2b33cd77233c51b923b59c00416b7d28842a14b",
+  "clickhouse": "26.12.11.7",
+  "words": {
+    "the": 429706,
+    "error": 257697,
+    "refund": 46777,
+    "kubernetes": 37,
+    "walrus": 12,
+    "zzqxabsent": 0
+  },
+  "repeats": 7,
+  "load_before": [
+    3.26513671875,
+    2.7197265625,
+    2.90380859375
+  ],
+  "before_pipe_peak_memory_bytes": 902995968,
+  "after_pipe_peak_memory_bytes": 230019072,
+  "after_pipe_no_index_peak_memory_bytes": 41615360,
+  "before_tcp_peak_memory_bytes": 900653056,
+  "after_tcp_peak_memory_bytes": 210472960,
+  "load_after": [
+    2.4326171875,
+    2.5849609375,
+    2.83984375
+  ]
+}

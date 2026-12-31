@@ -53,7 +53,7 @@ def measure(engines, name, plans, examples, repeats, write):
                 first = first or answer
                 if answer.digest != first.digest:
                     raise ValueError(f'{name} {i}: {label} gives a different answer')
-                if not answer.rows or expected not in (None, answer.rows):
+                if answer.rows != expected and not (expected is None and answer.rows):
                     raise ValueError(f'{name} {i}: {label} gives {answer.rows} rows, expected {expected or "some"}')
                 # Run it again without sending the answer, to see what printing it costs.
                 silent = engines[engine].run(sql, params, False, **settings)
@@ -83,6 +83,8 @@ def main(argv=None):
     parser.add_argument('--port', type=int, default=19091, help='HTTP port of ClickHouse')
     parser.add_argument('--store', default='store', help='store folder below input/')
     parser.add_argument('--control', default='store_whole', help='store built with --whole-inputs')
+    parser.add_argument('--connection', choices=['pipe', 'tcp'], default='pipe',
+                        help='how tracestore sends its answers. ClickHouse always uses TCP')
     parser.add_argument('--questions', nargs='+', choices=QUESTIONS, default=QUESTIONS)
     parser.add_argument('--designs', nargs='+', choices=DESIGNS, default=list(DESIGNS))
     parser.add_argument('--traces', type=int, default=3, help='traces per size group')
@@ -112,12 +114,12 @@ def main(argv=None):
         commit=git('rev-parse', 'HEAD'), uncommitted_changes=bool(git('status', '--porcelain', '-uno')),
         load_before=os.getloadavg(), snapshot=pin, clickhouse=clickhouse.query('SELECT version()').strip(),
         clickhouse_threads=clickhouse.query("SELECT getSetting('max_threads')").strip(),
-        traces=args.traces, rounds=args.rounds, repeats=args.repeats, files=before[0])
+        connection=args.connection, traces=args.traces, rounds=args.rounds, repeats=args.repeats, files=before[0])
     engines = {'clickhouse': clickhouse}
     if rust:
         environment['tracestore_sha256'] = check.checksum(args.tracestore)
         engines['datafusion'] = Tracestore(args.tracestore, stores[args.store], metadata,
-                                           stores.get(args.control))
+                                           stores.get(args.control), args.connection)
     args.out.mkdir(parents=True)
     path = args.out / 'measurements.tsv'
     with path.open('w') as f:

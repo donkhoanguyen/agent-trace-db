@@ -61,4 +61,6 @@ def sizes(clickhouse, stores):
     yield dict(design='iceberg', part='data files', bytes=int(size), word_index_bytes=0)
     for name, folder in stores.items():
         for path in sorted(folder.iterdir()):
-            yield dict(design=name, part=path.name, bytes=path.stat().st_size, word_index_bytes=0)
+            size = path.stat().st_size
+            index = size if path.name == 'words.parquet' else 0
+            yield dict(design=name, part=path.name, bytes=size, word_index_bytes=index)

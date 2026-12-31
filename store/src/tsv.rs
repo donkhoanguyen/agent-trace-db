@@ -1,6 +1,6 @@
 //! Print rows exactly like ClickHouse's TabSeparated format, so answers can be compared.
 use anyhow::{Result, bail};
-use datafusion::arrow::array::{Array, ArrayRef, AsArray};
+use datafusion::arrow::array::{Array, ArrayRef, AsArray, StringViewArray, StringViewBuilder};
 use datafusion::arrow::compute::cast;
 use datafusion::arrow::datatypes::{
     DataType, Float64Type, Int64Type, TimeUnit, TimestampMicrosecondType,
@@ -19,6 +19,32 @@ pub fn write_header(batch: &datafusion::arrow::datatypes::Schema, out: &mut Vec<
 }
 
 pub fn write_rows(batch: &RecordBatch, out: &mut Vec<u8>) -> Result<()> {
+    write(batch, |_, _, _| false, out)
+}
+
+/// Write rows, but let `(column, write)` print the values of one column. NULL stays \\N.
+pub fn write_joined(
+    batch: &RecordBatch,
+    (joined, print): (usize, impl Fn(usize, &mut Vec<u8>)),
+    out: &mut Vec<u8>,
+) -> Result<()> {
+    let nulls = batch.column(joined).clone();
+    let special = |column: usize, row: usize, out: &mut Vec<u8>| {
+        let ours = column == joined && nulls.is_valid(row);
+        if ours {
+            print(row, out);
+        }
+        ours
+    };
+    write(batch, special, out)
+}
+
+/// `special` returns true if it printed the value of this column and row.
+fn write(
+    batch: &RecordBatch,
+    special: impl Fn(usize, usize, &mut Vec<u8>) -> bool,
+    out: &mut Vec<u8>,
+) -> Result<()> {
     let columns = batch
         .columns()
         .iter()
@@ -29,11 +55,43 @@ pub fn write_rows(batch: &RecordBatch, out: &mut Vec<u8>) -> Result<()> {
             if i > 0 {
                 out.push(b'\t');
             }
-            write_value(column, row, out)?;
+            if !special(i, row, out) {
+                write_value(column, row, out)?;
+            }
         }
         out.push(b'\n');
     }
     Ok(())
+}
+
+/// The same texts with every escape in place. Joining escaped texts gives the same
+/// bytes as escaping the joined text, because each escape replaces one byte.
+pub fn escape(text: StringViewArray) -> StringViewArray {
+    let mut out = StringViewBuilder::with_capacity(text.len()).with_fixed_block_size(4 << 20);
+    let mut buffer = Vec::new();
+    for value in text.iter() {
+        buffer.clear();
+        write_text(value.unwrap_or_default().as_bytes(), &mut buffer);
+        out.append_value(str::from_utf8(&buffer).expect("escapes keep valid text"));
+    }
+    out.finish()
+}
+
+/// About how many bytes of text these rows hold.
+pub fn size(batch: &RecordBatch) -> usize {
+    let column = |column: &ArrayRef| match column.data_type() {
+        DataType::Utf8 => {
+            let ends = column.as_string::<i32>().value_offsets();
+            (ends[ends.len() - 1] - ends[0]) as usize
+        }
+        // The low 32 bits of a view hold the length of its text.
+        DataType::Utf8View => {
+            let views = column.as_string_view().views().iter();
+            views.map(|view| *view as u32 as usize).sum()
+        }
+        _ => 8 * column.len(),
+    };
+    batch.columns().iter().map(column).sum()
 }
 
 /// Reduce the column types to the few that write_value knows.
@@ -71,13 +129,26 @@ fn write_value(column: &ArrayRef, row: usize, out: &mut Vec<u8>) -> Result<()> {
     Ok(())
 }
 
+/// Write text in blocks. Most blocks need no escape, and the compiler checks a whole
+/// block with a few vector instructions.
 fn write_text(text: &[u8], out: &mut Vec<u8>) {
+    let (blocks, remainder) = text.as_chunks::<32>();
+    for block in blocks {
+        // This also catches \x0b, which needs no escape. write_block handles that.
+        let special = block.iter().fold(false, |found, b| {
+            found | (*b == 0) | (*b == b'\'') | (*b == b'\\') | (b.wrapping_sub(8) < 6)
+        });
+        match special {
+            true => write_block(block, out),
+            false => out.extend_from_slice(block),
+        }
+    }
+    write_block(remainder, out);
+}
+
+fn write_block(text: &[u8], out: &mut Vec<u8>) {
     let mut start = 0;
     for (i, byte) in text.iter().enumerate() {
-        // Every character that needs an escape is below ' ' or is one of these two.
-        if *byte > b'\'' && *byte != b'\\' {
-            continue;
-        }
         let code = match byte {
             b'\x08' => b'b',
             b'\x0c' => b'f',
@@ -165,5 +236,20 @@ mod tests {
             String::from_utf8(out).unwrap(),
             "a\\tb\\n\\\\ \\'é\\'\\0\\r\\b\\f\u{1}"
         );
+    }
+
+    /// Every byte value at every place in and around a block.
+    #[test]
+    fn long_text_uses_the_same_escapes_as_short_text() {
+        for byte in 0..=255u8 {
+            for at in 0..70 {
+                let mut text = [b'x'; 70];
+                text[at] = byte;
+                let (mut long, mut short) = (Vec::new(), Vec::new());
+                write_text(&text, &mut long);
+                write_block(&text, &mut short);
+                assert_eq!(long, short);
+            }
+        }
     }
 }

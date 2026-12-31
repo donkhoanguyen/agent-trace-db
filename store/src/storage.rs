@@ -1,5 +1,6 @@
 //! Write a store from steps that arrive one run at a time.
 pub mod batch;
+pub mod file;
 pub mod parts;
 pub mod pieces;
 pub mod publish;
@@ -314,11 +315,21 @@ pub async fn build(
     out: &Path,
     manifest: Manifest,
 ) -> Result<Manifest> {
+    build_with_index(source, out, manifest, true).await
+}
+
+/// Set index to false to measure the cost of indexing the initial build.
+pub async fn build_with_index(
+    source: impl Stream<Item = Result<RecordBatch>> + Unpin,
+    out: &Path,
+    manifest: Manifest,
+    index: bool,
+) -> Result<Manifest> {
     let whole = |batch: Result<RecordBatch>| {
         let texts = None;
         batch.map(|batch| Rows { batch, texts })
     };
-    build_rows(source.map(whole), out, manifest).await
+    write_part(source.map(whole), out, manifest, index).await
 }
 
 /// Write the part beside its final place, then rename it. A failed build
@@ -326,9 +337,18 @@ pub async fn build(
 /// A first build, an append and a merge all end here. The same steps in the same
 /// order give the same files.
 pub async fn build_rows(
+    source: impl Stream<Item = Result<Rows>> + Unpin,
+    out: &Path,
+    manifest: Manifest,
+) -> Result<Manifest> {
+    write_part(source, out, manifest, true).await
+}
+
+async fn write_part(
     mut source: impl Stream<Item = Result<Rows>> + Unpin,
     out: &Path,
     mut manifest: Manifest,
+    index: bool,
 ) -> Result<Manifest> {
     ensure!(!out.exists(), "{} already exists", out.display());
     let mut partial = out.as_os_str().to_owned();
@@ -481,6 +501,9 @@ pub async fn build_rows(
         pieces.close()?;
     }
     write_summary(&partial.join("summary.parquet"), &small)?;
+    if index && manifest.shared_messages {
+        crate::search::index::build(partial, &layout)?;
+    }
     fs::write(
         partial.join("store.json"),
         serde_json::to_vec_pretty(&manifest)?,

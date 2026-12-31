@@ -33,10 +33,15 @@ enum Action {
         /// Keep every input whole. Use this copy to measure what sharing messages saves.
         #[arg(long)]
         whole_inputs: bool,
+        /// Skip the word index for this initial build.
+        #[arg(long)]
+        no_index: bool,
         /// A JSON file that names the run, order, message and summary columns.
         #[arg(long)]
         layout: Option<PathBuf>,
     },
+    /// Build missing word indexes for local parts that share messages.
+    Index,
     /// Add new steps as one more part. They can come in any order.
     Append {
         /// Leave all merging to the compact command.
@@ -171,6 +176,7 @@ async fn main() -> Result<()> {
     if let Action::Build {
         from,
         whole_inputs,
+        no_index,
         layout,
     } = &cli.command
     {
@@ -186,15 +192,31 @@ async fn main() -> Result<()> {
         let done = if is_iceberg(from) {
             let snapshot = Snapshot::open(from).await?;
             manifest.snapshot = snapshot.id;
-            storage::build(snapshot.rows().await?, out, manifest).await?
+            storage::build_with_index(snapshot.rows().await?, out, manifest, !no_index).await?
         } else {
-            storage::build(files::rows(files::list(from)?), out, manifest).await?
+            storage::build_with_index(files::rows(files::list(from)?), out, manifest, !no_index)
+                .await?
         };
         println!("{}", serde_json::to_string_pretty(&done)?);
         return Ok(());
     }
 
     match &cli.command {
+        Action::Index => {
+            let store = local(&cli.store)?;
+            let writer = storage::publish::Writer::open(store).await?;
+            ensure!(
+                writer.list.shared_messages(),
+                "Indexing requires shared messages"
+            );
+            for (part, folder) in writer.list.parts.iter().zip(writer.list.folders(store)) {
+                if !folder.join("words.parquet").try_exists()? {
+                    tracestore::search::index::build(&folder, &part.manifest.layout)?;
+                    storage::publish::sync_folder(&folder)?;
+                }
+            }
+            return Ok(());
+        }
         Action::Append {
             from,
             no_auto_merge,
@@ -260,6 +282,7 @@ async fn main() -> Result<()> {
     let sql = |text: &str| text.replace("{table}", "spans");
     match cli.command {
         Action::Build { .. }
+        | Action::Index
         | Action::Append { .. }
         | Action::Compact { .. }
         | Action::Http { .. }

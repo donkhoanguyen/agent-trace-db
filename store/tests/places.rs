@@ -63,6 +63,7 @@ async fn a_store_behind_an_object_store_gives_the_same_answers() -> Result<()> {
         "SELECT * FROM spans ORDER BY trace_id, start_time, span_id",
         "SELECT * FROM summary ORDER BY start_time, trace_id, span_id",
         "SELECT count(*), sum(length(text)) FROM pieces",
+        "SELECT span_id FROM spans WHERE has_token(input_messages, 'error') ORDER BY span_id",
     ] {
         let expected = text(&near, sql).await?;
         assert!(!expected.is_empty());
@@ -115,6 +116,14 @@ async fn a_data_set_without_times_keeps_every_field() -> Result<()> {
     tables::add_store(&ctx, &out, "").await?;
     assert_eq!(manifest.layout, attempt_layout());
     assert_eq!((manifest.pieces, manifest.piece_uses), (2, 3));
+    assert_eq!(
+        text(
+            &ctx,
+            "SELECT count(*) FROM spans WHERE has_token(message, 'same')"
+        )
+        .await?,
+        "3\n"
+    );
     let source = futures::stream::iter([Ok(attempts())]);
     assert_eq!(
         tables::verify_rows(&ctx, &manifest.layout, source).await?,
@@ -313,6 +322,13 @@ async fn a_query_above_the_memory_limit_fails_and_the_server_survives() -> Resul
         waiting: 10,
     };
     let (_folder, address) = server(100_000, limits).await?;
+    for sql in [
+        "SELECT input_messages FROM spans ORDER BY trace_id, start_time, span_id",
+        "SELECT count(*) FROM spans WHERE has_token(input_messages, 'error')",
+    ] {
+        let (status, message) = ask(&address, sql).await?;
+        assert_eq!(status, 503, "{message}");
+    }
     let (status, message) = ask(&address, "SELECT sum(length(input_messages)) FROM spans").await?;
     assert_eq!(status, 503, "{message}");
     assert_eq!(ask(&address, "SELECT 1").await?, (200, "1\n".into()));

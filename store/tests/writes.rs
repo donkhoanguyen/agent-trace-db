@@ -99,6 +99,22 @@ async fn steps_in_any_order_become_the_same_store_as_a_fresh_build() -> Result<(
         holds(&out, RUNS).await?;
         assert!(out.join("steps.parquet").exists());
 
+        if shared {
+            // Each part numbers its own pieces from zero. Leave one part unindexed.
+            fs::remove_file(out.join("words.parquet"))?;
+            let ctx = session();
+            add_store(&ctx, &out, "").await?;
+            add_store(&ctx, &fresh, "fresh_").await?;
+            let read = |prefix| {
+                format!(
+                    "SELECT span_id FROM {prefix}spans WHERE has_token(input_messages, 'error')                  OR has_token(output_messages, 'error') ORDER BY span_id"
+                )
+            };
+            let ours = ctx.sql(&read("")).await?.execute_stream().await?;
+            let other = ctx.sql(&read("fresh_")).await?.execute_stream().await?;
+            assert!(compare(ours.map(|b| Ok(b?)), other.map(|b| Ok(b?))).await? > 0);
+        }
+
         let done = compact(&out, None).await?;
         assert_eq!((done.merged, done.parts), (4, 1));
         holds(&out, RUNS).await?;
@@ -113,6 +129,7 @@ async fn steps_in_any_order_become_the_same_store_as_a_fresh_build() -> Result<(
         names.extend(["steps.parquet", "summary.parquet"].map(|name| part.file(name)));
         if shared {
             names.push(part.file("pieces.parquet"));
+            names.push(part.file("words.parquet"));
         }
         names.sort();
         assert_eq!(files(&out), names, "The old files must be gone");
@@ -300,7 +317,7 @@ async fn a_killed_writer_leaves_a_store_that_works() -> Result<()> {
     compact(&out, None).await?;
     holds(&out, RUNS).await?;
     let list = PartList::read(&out)?;
-    assert_eq!((list.parts.len(), files(&out).len()), (1, 5));
+    assert_eq!((list.parts.len(), files(&out).len()), (1, 6));
     Ok(())
 }
 
@@ -317,7 +334,7 @@ async fn files_from_a_stopped_writer_are_ignored_and_then_removed() -> Result<()
     holds(&out, 2).await?;
     let done = add(&out, &pick(100..200)).await?;
     assert_eq!((done.parts, done.cleaned.deleted), (2, 2));
-    assert_eq!(files(&out).len(), 8);
+    assert_eq!(files(&out).len(), 10);
     holds(&out, 4).await
 }
 
@@ -447,4 +464,69 @@ async fn manual_mode_preserves_parts_until_compact() -> Result<()> {
     assert_eq!(PartList::read(&out)?.parts.len(), 5);
     assert_eq!(compact(&out, None).await?.merged, 5);
     holds(&out, 5).await
+}
+
+/// The answers of a few searches, as text.
+async fn searches(ctx: &SessionContext) -> Result<Vec<String>> {
+    let mut out = Vec::new();
+    for word in ["error", "plain", "49", "Error", "absent"] {
+        let any = [INPUT, "output_messages", "tool_arguments", "tool_result"]
+            .map(|field| format!("has_token({field}, '{word}')"))
+            .join(" OR ");
+        for sql in [
+            format!(
+                "SELECT span_id, start_time FROM spans WHERE {any}
+                 ORDER BY start_time DESC, span_id LIMIT 20"
+            ),
+            format!("SELECT span_id, {INPUT} FROM spans WHERE {any} ORDER BY span_id"),
+            format!("SELECT count(*) FROM spans WHERE {any}"),
+        ] {
+            let mut text = Vec::new();
+            for batch in ctx.sql(&sql).await?.collect().await? {
+                tracestore::tsv::write_rows(&batch, &mut text)?;
+            }
+            out.push(String::from_utf8(text)?);
+        }
+    }
+    Ok(out)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_automatic_merge_indexes_the_new_part_and_keeps_every_search_right() -> Result<()> {
+    let folder = tempdir()?;
+    let out = folder.path().join("store");
+    store(steps(1, STEPS, 20), &out, true).await?;
+    let mut before = None;
+    for runs in 2..=6 {
+        let done = add(&out, &pick((runs - 1) * STEPS..runs * STEPS)).await?;
+        let expected = match runs {
+            5 => (1, 1),
+            6 => (0, 2),
+            runs => (0, runs),
+        };
+        assert_eq!((done.merges, done.parts), expected);
+        for part in PartList::read(&out)?.folders(&out) {
+            assert!(part.join("words.parquet").exists(), "{}", part.display());
+        }
+        // A store that keeps inputs whole has no index and never searches pieces.
+        let whole = folder.path().join(format!("whole-{runs}"));
+        store(steps(runs, 512, 20), &whole, false).await?;
+        let control = session();
+        add_store(&control, &whole, "").await?;
+        let expected = searches(&control).await?;
+        assert!(expected[1].lines().count() > 10);
+        let ctx = session();
+        add_store(&ctx, &out, "").await?;
+        assert_eq!(searches(&ctx).await?, expected, "{runs} runs");
+        // A reader that opened the four parts still finds the same steps after the merge.
+        match runs {
+            4 => before = Some((ctx, expected)),
+            5 => {
+                let (old, expected) = before.take().expect("opened with four parts");
+                assert_eq!(searches(&old).await?, expected);
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }

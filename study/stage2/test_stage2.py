@@ -180,13 +180,15 @@ for line in sys.stdin:
 
 
 class TracestoreClient(unittest.TestCase):
+    connection = 'pipe'
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         stub = Path(folder.name) / 'stub'
         stub.write_text(STUB)
         stub.chmod(0o755)
-        self.engine = Tracestore(stub, 'store')
+        self.engine = Tracestore(stub, 'store', connection=self.connection)
 
     def test_joins_the_parts_of_an_answer(self):
         answer = self.engine.run('ok', {})
@@ -207,6 +209,10 @@ class TracestoreClient(unittest.TestCase):
     def test_says_when_the_program_stops(self):
         with self.assertRaisesRegex(RuntimeError, 'stopped with exit code 3'):
             self.engine.run('die', {})
+
+
+class TracestoreOverTcp(TracestoreClient):
+    connection = 'tcp'
 
 
 class Fake:
@@ -241,6 +247,11 @@ class Measure(unittest.TestCase):
     def test_stops_when_answers_differ(self):
         with self.assertRaisesRegex(ValueError, 'different answer'):
             self.measure({'a': Fake(), 'b': Fake(digest='other')})
+
+    def test_accepts_no_rows_only_when_expected(self):
+        self.assertTrue(self.measure({'a': Fake(rows=0)}, rows=0))
+        with self.assertRaisesRegex(ValueError, '0 rows, expected some'):
+            self.measure({'a': Fake(rows=0)}, rows=None)
 
     def test_stops_when_every_design_misses_a_step(self):
         with self.assertRaisesRegex(ValueError, '2 rows, expected 5'):

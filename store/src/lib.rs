@@ -4,6 +4,7 @@ pub mod functions;
 pub mod http;
 pub mod rebuild;
 pub mod remote;
+pub mod search;
 pub mod serve;
 pub mod snapshot;
 pub mod storage;

@@ -5,38 +5,51 @@
 //! the answer. One JSON line with the row count or an error follows. The format `null`
 //! runs the whole query but sends no rows, like ClickHouse's `FORMAT Null`.
 use anyhow::{Result, bail};
+use datafusion::arrow::record_batch::RecordBatch;
 use datafusion::common::ScalarValue;
+use datafusion::physical_plan::execute_stream;
 use datafusion::prelude::{SQLOptions, SessionContext};
-use futures::{StreamExt, stream::BoxStream};
+use futures::{StreamExt, TryStreamExt, stream::BoxStream};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io::{BufRead, Write};
+use std::sync::Arc;
 
-use crate::tables::{self, Live};
-use crate::tsv;
+use crate::{rebuild, tables, tsv};
+
+/// Write this many chunks at once.
+const AHEAD: usize = 4;
+/// Give one thread about this much text to write.
+const CHUNK: usize = 4 << 20;
+/// Write shorter text at once. Starting another thread would take longer.
+const SMALL: usize = 64 << 10;
 
 #[derive(Deserialize)]
 pub struct Request {
-    sql: String,
+    pub sql: String,
     #[serde(skip)]
     pub(crate) options: SQLOptions,
     #[serde(default)]
-    params: BTreeMap<String, Value>,
+    pub params: BTreeMap<String, Value>,
     #[serde(default)]
-    format: Format,
+    pub format: Format,
 }
 
 #[derive(Deserialize, Default, PartialEq)]
 #[serde(rename_all = "lowercase")]
-enum Format {
+pub enum Format {
     #[default]
     Tsv,
     Null,
 }
 
 /// Each answer uses the newest list of parts and sees no later change.
-pub async fn serve(store: &mut Live, input: impl BufRead, mut out: impl Write) -> Result<()> {
+pub async fn serve(
+    store: &mut tables::Live,
+    input: impl BufRead,
+    mut out: impl Write,
+) -> Result<()> {
     for line in input.lines() {
         let status = match answer(store, &line?, &mut out).await {
             Ok(rows) => json!({"rows": rows}),
@@ -48,7 +61,7 @@ pub async fn serve(store: &mut Live, input: impl BufRead, mut out: impl Write) -
     Ok(())
 }
 
-async fn answer(store: &mut Live, line: &str, out: &mut impl Write) -> Result<usize> {
+async fn answer(store: &mut tables::Live, line: &str, out: &mut impl Write) -> Result<usize> {
     // This context holds the files of its parts until the answer is complete.
     let ctx = store.latest().await?;
     let mut parts = chunks(&ctx, serde_json::from_str(line)?).await?;
@@ -64,7 +77,8 @@ async fn answer(store: &mut Live, line: &str, out: &mut impl Write) -> Result<us
     Ok(total)
 }
 
-/// Run one request. Each item holds a row count and those rows as ready text.
+/// Run one request. Each item is a row count and the text of those rows, in the order
+/// of the answer. A few threads write the text of the next items ahead of the caller.
 pub async fn chunks(
     ctx: &SessionContext,
     request: Request,
@@ -80,19 +94,40 @@ pub async fn chunks(
             },
         ));
     }
-    let batches = tables::query_with_options(ctx, &request.sql, &params, request.options)
-        .await?
-        .execute_stream()
-        .await?;
+    let frame = tables::query_with_options(ctx, &request.sql, &params, request.options).await?;
     let silent = request.format == Format::Null;
-    Ok(batches
-        .map(move |batch| {
-            let batch = batch?;
-            let mut text = Vec::new();
-            if !silent {
-                tsv::write_rows(&batch, &mut text)?;
+    let context = Arc::new(frame.task_ctx());
+    let plan = frame.create_physical_plan().await?;
+    if !silent && let Some(lines) = rebuild::lines(&plan, context.clone())? {
+        return Ok(lines.map_err(Into::into).boxed());
+    }
+    let batches = execute_stream(plan, context)?.map_err(anyhow::Error::from);
+    let parts = batches.map_ok(|batch| futures::stream::iter(cut(batch).map(Ok)));
+    let written = parts
+        .try_flatten()
+        .map(move |part: Result<RecordBatch>| async move {
+            let part = part?;
+            let (rows, bytes) = (part.num_rows(), tsv::size(&part));
+            let write = move || {
+                let mut text = Vec::with_capacity(bytes);
+                tsv::write_rows(&part, &mut text).map(|()| (rows, text))
+            };
+            if silent || rows == 0 {
+                return Ok((rows, Vec::new()));
             }
-            Ok((batch.num_rows(), text))
-        })
-        .boxed())
+            match bytes < SMALL {
+                true => write(),
+                false => tokio::task::spawn_blocking(write).await?,
+            }
+        });
+    Ok(written.buffered(AHEAD).boxed())
+}
+
+/// Cut a large batch, so several threads can write it.
+fn cut(batch: RecordBatch) -> impl Iterator<Item = RecordBatch> {
+    let rows = batch.num_rows();
+    let parts = (tsv::size(&batch) / CHUNK).clamp(1, rows.max(1));
+    let step = rows.div_ceil(parts).max(1);
+    let starts = (0..rows.max(1)).step_by(step);
+    starts.map(move |start| batch.slice(start, step.min(rows - start)))
 }
