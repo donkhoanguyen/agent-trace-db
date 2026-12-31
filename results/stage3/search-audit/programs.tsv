@@ -1,0 +1,11 @@
+agent_program	model	exact_repeats	sessions	in_stage2_679	earlier_result_visible	same_response	visible_and_same_result
+claude_code	Kimi-K2.5	4	3	0	1	0	1
+claude_code	gemini-3-pro-preview	206	53	202	206	0	202
+openai_solo	Kimi-K2.5	4	4	0	0	0	0
+openai_solo	gemini-3-pro-preview	14	13	14	14	0	14
+smolagents_code	Kimi-K2.5	41	12	0	5	0	5
+smolagents_code	gemini-3-pro-preview	455	63	445	399	1	391
+smolagents_code	gpt-5.2-2025-12-11	5	3	5	1	1	1
+tool_calling	DeepSeek-V3.2	1	1	0	0	0	0
+tool_calling	Kimi-K2.5	22	12	0	1	0	1
+tool_calling	gemini-3-pro-preview	36	17	13	36	0	36

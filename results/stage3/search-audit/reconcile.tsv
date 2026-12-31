@@ -1,0 +1,7 @@
+stage2_reason	after_recovering_arguments	calls	sessions
+missing_data	exact_repeat	14	14
+missing_data	not_a_repeat	513	75
+new_result_no_known_change	exact_repeat	92	40
+new_result_no_known_change	not_a_repeat	1623	107
+not_flagged	exact_repeat	3	2
+same_result_no_change	exact_repeat	679	140
