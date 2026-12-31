@@ -1,0 +1,41 @@
+benchmark	pattern	harness	model	sessions	with_pattern	with_score_1	without_pattern	without_score_1
+browsecompplus	same call, same result	claude_code	claude-opus-4-5	51	1	0	50	27
+browsecompplus	same call, same result	claude_code	DeepSeek-V3.2	100	0	0	100	48
+browsecompplus	same call, same result	claude_code	gemini-3-pro-preview	100	53	14	47	37
+browsecompplus	same call, same result	claude_code	gpt-5.2-2025-12-11	100	1	0	99	43
+browsecompplus	same call, same result	claude_code	Kimi-K2.5	100	0	0	100	56
+browsecompplus	same call, same result	openai_solo	Kimi-K2.5	100	0	0	100	35
+browsecompplus	same call, same result	openai_solo	DeepSeek-V3.2	100	0	0	100	30
+browsecompplus	same call, same result	openai_solo	gpt-5.2-2025-12-11	100	1	0	99	48
+browsecompplus	same call, same result	openai_solo	claude-opus-4-5	100	3	2	97	59
+browsecompplus	same call, same result	openai_solo	gemini-3-pro-preview	99	13	1	86	32
+browsecompplus	same call, same result	smolagents_code	Kimi-K2.5	100	0	0	100	33
+browsecompplus	same call, same result	smolagents_code	gemini-3-pro-preview	100	63	24	37	33
+browsecompplus	same call, same result	smolagents_code	claude-opus-4-5	100	1	1	99	60
+browsecompplus	same call, same result	smolagents_code	DeepSeek-V3.2	100	0	0	100	21
+browsecompplus	same call, same result	smolagents_code	gpt-5.2-2025-12-11	100	8	3	92	23
+browsecompplus	same call, same result	tool_calling	gemini-3-pro-preview	100	8	2	92	46
+browsecompplus	same call, same result	tool_calling	gpt-5.2-2025-12-11	100	1	0	99	46
+browsecompplus	same call, same result	tool_calling	DeepSeek-V3.2	100	0	0	100	36
+browsecompplus	same call, same result	tool_calling	claude-opus-4-5	100	3	1	97	48
+browsecompplus	same call, same result	tool_calling	Kimi-K2.5	100	0	0	100	34
+swebench	read > change > read	claude_code	claude-opus-4-5	97	87	64	10	8
+swebench	read > change > read	claude_code	Kimi-K2.5	99	73	43	26	8
+swebench	read > change > read	claude_code	gemini-3-pro-preview	100	57	36	43	31
+swebench	read > change > read	claude_code	gpt-5.2-2025-12-11	100	17	12	83	46
+swebench	read > change > read	claude_code	DeepSeek-V3.2	100	71	52	29	12
+swebench	read > change > read	openai_solo	gemini-3-pro-preview	94	65	45	29	23
+swebench	read > change > read	openai_solo	claude-opus-4-5	83	78	62	5	5
+swebench	read > change > read	openai_solo	gpt-5.2-2025-12-11	99	36	18	63	36
+swebench	read > change > read	openai_solo	Kimi-K2.5	100	71	44	29	11
+swebench	read > change > read	openai_solo	DeepSeek-V3.2	100	59	23	41	5
+swebench	read > change > read	smolagents_code	Kimi-K2.5	93	90	50	3	3
+swebench	read > change > read	smolagents_code	gemini-3-pro-preview	99	41	32	58	43
+swebench	read > change > read	smolagents_code	claude-opus-4-5	100	90	60	10	5
+swebench	read > change > read	smolagents_code	DeepSeek-V3.2	100	96	54	4	2
+swebench	read > change > read	smolagents_code	gpt-5.2-2025-12-11	99	35	20	64	32
+swebench	read > change > read	tool_calling	claude-opus-4-5	99	80	51	19	9
+swebench	read > change > read	tool_calling	gpt-5.2-2025-12-11	100	25	14	75	44
+swebench	read > change > read	tool_calling	gemini-3-pro-preview	100	78	55	22	16
+swebench	read > change > read	tool_calling	DeepSeek-V3.2	100	47	37	53	29
+swebench	read > change > read	tool_calling	Kimi-K2.5	98	77	47	21	9

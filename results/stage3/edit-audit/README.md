@@ -67,7 +67,7 @@ Other limits:
 - One log entry can hide a failed step inside a longer command.
 - The data covers 100 tasks with repeated runs and five models. Agents had a shell, not a separate edit tool. Results may differ with a real edit tool.
 - We counted calls. We did not measure tokens, time or cost. A preview also adds text to every edit.
-- We did not compare success rates. These counts do not show that checking edits helps.
+- We did not compare success rates. A [separate check](../validation/README.md) found no clear link between this pattern and fixing the bug.
 
 ## Next test
 

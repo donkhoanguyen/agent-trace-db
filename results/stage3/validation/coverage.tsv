@@ -1,0 +1,41 @@
+benchmark	measure	value
+browsecompplus	sessions	1950
+browsecompplus	sessions with tool calls	1950
+browsecompplus	runs (one agent program with one model)	20
+browsecompplus	sessions with one task ID	1950
+browsecompplus	sessions with task text	1950
+browsecompplus	tasks	200
+browsecompplus	fewest sessions on a task	8
+browsecompplus	most sessions on a task	12
+browsecompplus	most attempts by one run at one task	1
+browsecompplus	success is true	843
+browsecompplus	score is 1	843
+browsecompplus	success and score disagree	0
+browsecompplus	sessions with a grader summary	0
+browsecompplus	score and grader disagree	0
+browsecompplus	score is 1 without a grader summary	843
+browsecompplus	sessions marked finished	1698
+browsecompplus	sessions with the pattern	156
+browsecompplus	runs with the pattern	12
+browsecompplus	tasks with the pattern	79
+browsecompplus	tasks seen with and without it	79
+swebench	sessions	1960
+swebench	sessions with tool calls	1960
+swebench	runs (one agent program with one model)	20
+swebench	sessions with one task ID	1960
+swebench	sessions with task text	1829
+swebench	tasks	100
+swebench	fewest sessions on a task	15
+swebench	most sessions on a task	20
+swebench	most attempts by one run at one task	1
+swebench	success is true	1804
+swebench	score is 1	1196
+swebench	success and score disagree	612
+swebench	sessions with a grader summary	1715
+swebench	score and grader disagree	0
+swebench	score is 1 without a grader summary	2
+swebench	sessions marked finished	1808
+swebench	sessions with the pattern	1273
+swebench	runs with the pattern	20
+swebench	tasks with the pattern	100
+swebench	tasks seen with and without it	100
