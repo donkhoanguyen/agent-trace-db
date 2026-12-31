@@ -142,7 +142,7 @@ async fn same_answers(folder: &Path, metadata: &Path) -> Result<()> {
     add_store(&ctx, &whole, "control_").await?;
     let snapshot = add_iceberg(&ctx, metadata).await?;
     assert_eq!(snapshot.files.len(), 2);
-    assert_eq!(verify(&ctx, &snapshot).await?, RUNS * STEPS);
+    assert_eq!(verify(&ctx, snapshot.rows().await?).await?, RUNS * STEPS);
     // Both sides of a comparison could lose the same times, so count them as well.
     let ended = (0..STEPS).filter(|step| step % 9 != 0).count() * RUNS;
     for table in ["spans", "iceberg", "iceberg_files", "control_spans"] {
@@ -251,7 +251,7 @@ async fn commands_work_from_build_to_search() -> Result<()> {
         !run(&["build", "--from", from])?.status.success(),
         "a store is never overwritten"
     );
-    assert_eq!(lines(&["verify", "--from", from])?, 1);
+    assert_eq!(lines(&["verify", "--from", from])?, 2);
     // One extra line holds the column names.
     assert_eq!(lines(&["trace", "0007"])?, STEPS + 1);
     assert_eq!(lines(&["trace", "0007", "--full"])?, STEPS + 1);
@@ -270,5 +270,39 @@ async fn commands_work_from_build_to_search() -> Result<()> {
     let bad = run(&["search", "two words"])?;
     assert!(!bad.status.success());
     assert!(String::from_utf8_lossy(&bad.stderr).contains("one word"));
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn append_an_overlapping_iceberg_snapshot_and_retry() -> Result<()> {
+    use futures::StreamExt;
+    use tracestore::write::{Source, append};
+
+    let folder = tempdir()?;
+    let metadata = iceberg_table(folder.path()).await?;
+    let out = folder.path().join("store");
+    let snapshot = Snapshot::open(&metadata).await?;
+    let first = build(
+        snapshot.rows().await?.take(1),
+        &out,
+        Manifest {
+            shared_messages: true,
+            ..Default::default()
+        },
+    )
+    .await?;
+    let source = Source::open(&[metadata]).await?;
+    let done = append(&out, &source).await?;
+    assert_eq!(done.repeated, first.rows as usize);
+    assert_eq!(done.added + done.repeated, RUNS * STEPS);
+    assert_eq!(done.parts, 2);
+    let retry = append(&out, &source).await?;
+    assert_eq!(
+        (retry.added, retry.repeated, retry.parts),
+        (0, RUNS * STEPS, 2)
+    );
+    let ctx = session();
+    add_store(&ctx, &out, "").await?;
+    assert_eq!(verify(&ctx, snapshot.rows().await?).await?, RUNS * STEPS);
     Ok(())
 }

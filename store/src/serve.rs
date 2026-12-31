@@ -6,14 +6,14 @@
 //! runs the whole query but sends no rows, like ClickHouse's `FORMAT Null`.
 use anyhow::{Result, bail};
 use datafusion::common::ScalarValue;
-use datafusion::prelude::SessionContext;
 use futures::StreamExt;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io::{BufRead, Write};
 
-use crate::{tables, tsv};
+use crate::tables::{self, Live};
+use crate::tsv;
 
 #[derive(Deserialize)]
 struct Request {
@@ -32,9 +32,10 @@ enum Format {
     Null,
 }
 
-pub async fn serve(ctx: &SessionContext, input: impl BufRead, mut out: impl Write) -> Result<()> {
+/// Each answer uses the newest list of parts and sees no later change.
+pub async fn serve(store: &mut Live, input: impl BufRead, mut out: impl Write) -> Result<()> {
     for line in input.lines() {
-        let status = match answer(ctx, &line?, &mut out).await {
+        let status = match answer(store, &line?, &mut out).await {
             Ok(rows) => json!({"rows": rows}),
             Err(error) => json!({"error": format!("{error:#}")}),
         };
@@ -44,7 +45,9 @@ pub async fn serve(ctx: &SessionContext, input: impl BufRead, mut out: impl Writ
     Ok(())
 }
 
-async fn answer(ctx: &SessionContext, line: &str, out: &mut impl Write) -> Result<usize> {
+async fn answer(store: &mut Live, line: &str, out: &mut impl Write) -> Result<usize> {
+    // This context holds the files of its parts until the answer is complete.
+    let ctx = store.latest().await?;
     let request: Request = serde_json::from_str(line)?;
     let mut params = Vec::new();
     for (name, value) in request.params {
@@ -57,7 +60,7 @@ async fn answer(ctx: &SessionContext, line: &str, out: &mut impl Write) -> Resul
             },
         ));
     }
-    let mut stream = tables::query(ctx, &request.sql, &params)
+    let mut stream = tables::query(&ctx, &request.sql, &params)
         .await?
         .execute_stream()
         .await?;

@@ -1,0 +1,5 @@
+program	what	seconds	before_bytes	peak_bytes	after_bytes	peak_memory
+tracestore	small parts	4.2243	415905600	473804987	363758791	898408448
+tracestore	all parts, reader open	18.6539	415905600	778740571	778681915	1200259072
+tracestore	after the reader moved on	0	415905600	362835434	362835434	0
+clickhouse	all parts	55.9727	4428816289	5742100321	1313274983	NA
