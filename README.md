@@ -11,8 +11,9 @@
 - **New data:** our store can [add steps while queries run](results/stage2.1/writes/README.md). ClickHouse answers faster during those writes.
 - **Agent habits:** we [accounted for differences between tasks](results/stage3/validation/README.md). In BrowseCompPlus, runs with repeated calls that gave the same result had a 14 percentage point lower success rate. One model accounted for 137 of those 156 runs. Reading again after an edit had no clear link to fixing SWE-bench bugs. Neither result shows cause. Both need a paired test.
 - **Agents checking edits:** in SWE-bench, showing the changed lines after an edit [might replace up to 2.8% of tool calls](results/stage3/edit-audit/README.md). We counted past calls. We still need to test it on new tasks.
+- **Repeated searches:** in BrowseCompPlus, agents could [still see the full earlier answer](results/stage3/search-audit/README.md) in 621 of 679 repeats. Gemini 3 Pro made 674 of them. Pointing back to that answer could act on at most 1.9% of searches. We counted past calls. We still need to test it on new tasks.
 
-We used one machine and a local imitation of S3. We still need to test Amazon S3, long loads and power cuts. Next, we’ll check which repeated searches and file reads served a purpose. [Read the Stage 2.1 write-up](docs/stage-2.1.md).
+We used one machine and a local imitation of S3. We still need to test Amazon S3, long loads and power cuts. Next, we want to test these agent changes on new tasks, with and without each change. [Read the Stage 2.1 write-up](docs/stage-2.1.md).
 
 ## What can you do with TraceDB?
 
