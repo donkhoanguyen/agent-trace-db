@@ -8,14 +8,14 @@ Each cell gives **steps/s and MB/s**. Divide total steps or uncompressed bytes b
 
 | Steps × batches | tracestore | ClickHouse | ClickHouse, sync off | ClickHouse, word index | ClickHouse, with word index, sync off |
 |---|---:|---:|---:|---:|---:|
-| 100 × 20 | 528 / 96.3 | 397 / 72.4 | 761 / 138.6 | 112 / 20.4 | 363 / 66.1 |
-| 1,000 × 20 | 2,459 / 169.3 | 1,353 / 93.1 | 4,117 / 283.3 | 994 / 68.4 | 1,241 / 85.4 |
-| 10,000 × 5 | 8,476 / 285.2 | 9,098 / 306.1 | 11,232 / 377.9 | 2,890 / 97.2 | 3,084 / 103.8 |
-| 50,000 × 1 | 8,126 / 329.2 | 8,445 / 342.2 | 12,210 / 494.7 | 2,654 / 107.5 | 2,773 / 112.3 |
+| 100 × 20 | 500 / 91.2 | 397 / 72.4 | 761 / 138.6 | 112 / 20.4 | 363 / 66.1 |
+| 1,000 × 20 | 2,408 / 165.7 | 1,353 / 93.1 | 4,117 / 283.3 | 994 / 68.4 | 1,241 / 85.4 |
+| 10,000 × 5 | 8,415 / 283.1 | 9,098 / 306.1 | 11,232 / 377.9 | 2,890 / 97.2 | 3,084 / 103.8 |
+| 50,000 × 1 | 7,625 / 308.9 | 8,445 / 342.2 | 12,210 / 494.7 | 2,654 / 107.5 | 2,773 / 112.3 |
 
-One slow insert changed the 1,000-step comparison. Without a word index and with sync on, the median ClickHouse insert took 0.3550 s versus 0.3998 s for tracestore. One of the 20 ClickHouse inserts took 7.6055 s. The indexed 100-step test also included a 9.8323 s insert. We kept both in the totals. These are single sequences on a shared machine, so small differences need more runs.
+One slow insert changed the 1,000-step comparison. Without a word index and with sync on, the median ClickHouse insert took 0.3550 s versus 0.4080 s for tracestore. One of the 20 ClickHouse inserts took 7.6055 s. The indexed 100-step test also included a 9.8323 s insert. We kept both in the totals. These are single sequences on a shared machine, so small differences need more runs.
 
-Each design started with the first 500,278 Exgentic steps and added the same 122,000 steps in time order. We checked the ordered pairs of run and step IDs against the source after each group. This includes both ClickHouse tables. The 50,000-step result is a single observation. Peak resident memory for the tracestore append process reached 733,241,344 bytes. An append sorts the batch in memory. We did not test larger batches.
+The tracestore timings come from a separate run after rebuilding the binary. Each design started with the first 500,278 Exgentic steps and added the same 122,000 steps in time order. We checked the ordered pairs of run and step IDs against the source after each group. This includes both ClickHouse tables. The 50,000-step result is a single observation. Peak resident memory for the tracestore append process reached 731,877,376 bytes. An append sorts the batch in memory. We did not test larger batches.
 
 - Tracestore starts a process for each file. The time includes startup, reading Parquet, checking existing keys, writing the new part and publishing the list. This build has no word index. It does no background merges.
 - ClickHouse runs as a server. We read the file into the client before timing the local HTTP upload and wait for the insert to finish. A materialized view copies eight fields into the time table on each insert. The full table is sorted by run. Automatic merges can overlap inserts. We did not ask ClickHouse to detect repeats in these unique batches.
