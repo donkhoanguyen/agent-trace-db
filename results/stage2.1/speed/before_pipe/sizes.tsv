@@ -1,0 +1,8 @@
+design	part	bytes	word_index_bytes
+clickhouse_split	spans_trace	1297213525	248534109
+clickhouse_split	split_time	16305513	0
+iceberg	data files	402404665	0
+stage21_speed_plain	pieces.parquet	162139473	0
+stage21_speed_plain	steps.parquet	189523070	0
+stage21_speed_plain	store.json	355	0
+stage21_speed_plain	summary.parquet	11135951	0
