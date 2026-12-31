@@ -189,6 +189,38 @@ impl Search {
         Ok(Some(small(*low)?..small(*high)? + 1))
     }
 
+    /// A part is one file sorted by run. For a single run the reader can prune
+    /// all but the matching row groups. Splitting the file across workers would
+    /// make each worker open it to find that most have nothing to read.
+    pub fn keep_run_together(
+        &self,
+        plan: Arc<dyn ExecutionPlan>,
+        filters: &[Expr],
+    ) -> Arc<dyn ExecutionPlan> {
+        let is_run = |column: &Expr, value: &Expr| {
+            matches!(column, Expr::Column(c) if c.name == self.layout.run)
+                && matches!(value, Expr::Literal(_, _))
+        };
+        let single = filters.iter().any(|filter| {
+            matches!(filter, Expr::BinaryExpr(b) if b.op == Operator::Eq
+                && (is_run(&b.left, &b.right) || is_run(&b.right, &b.left)))
+        });
+        if single
+            && let Some(source) = plan.downcast_ref::<DataSourceExec>()
+            && let Some(scan) = source.data_source().downcast_ref::<FileScanConfig>()
+            && scan.file_groups.len() == 1
+            && scan.table_partition_cols().is_empty()
+        {
+            // Keep this one group intact. There are no partition columns, so
+            // this makes no claim about hash partitioning.
+            let config = FileScanConfigBuilder::from(scan.clone())
+                .with_partitioned_by_file_group(true)
+                .build();
+            return DataSourceExec::from_data_source(config);
+        }
+        plan
+    }
+
     /// Make a plan that reads only these rows.
     pub fn restrict(
         &self,

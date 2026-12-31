@@ -536,6 +536,9 @@ impl TableProvider for Spans {
             let find = move || search.find(&Words::All(words));
             steps = source.restrict(steps, &blocking(find).await?)?;
         }
+        if let Some(search) = &self.search {
+            steps = search.keep_run_together(steps, &others);
+        }
         // Most questions never touch the inputs. Leave those plans alone.
         if steps.schema().index_of(PIECES).is_err() {
             return Ok(steps);
