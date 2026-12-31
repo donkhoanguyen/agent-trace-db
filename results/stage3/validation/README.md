@@ -2,7 +2,7 @@
 
 One holds, mostly for a single model. We cannot confirm the other.
 
-[Stage 1.5](../../workflows/README.md) found two patterns that went with success or failure. We rebuilt both comparisons from the public Exgentic files. This time we adjusted for differences between tasks and between groups of runs. Each agent tried each task once, so we could not compare two attempts by the same agent on the same task. A "point" below is one percentage point of success rate. The ranges are 95% confidence intervals. They reflect uncertainty across tasks.
+[Stage 1.5](../../../docs/stage-1.5.md#repeated-text-is-not-repeated-work) [found](../../workflows/README.md) two patterns that went with success or failure. We rebuilt both comparisons from the public Exgentic files. This time we adjusted for differences between tasks and between groups of runs. Each agent tried each task once, so we could not compare two attempts by the same agent on the same task. A "point" below is one percentage point of success rate. The ranges are 95% confidence intervals. They reflect uncertainty across tasks.
 
 | Pattern | Stage 1.5 | After adjusting for task and run group | What we conclude |
 |---|---:|---:|---|

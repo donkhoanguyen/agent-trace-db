@@ -2,131 +2,150 @@
 
 # TraceDB
 
-**TL;DR — [Stage 3](docs/stage-3.md) checked why agents repeat work.** In SWE-bench, [2.8% of tool calls](results/stage3/edit-audit/README.md) only inspected a file just edited. Some caught mistakes. In BrowseCompPlus, [1.9% of searches](results/stage3/search-audit/README.md) repeated a query with the full answer still in the recorded prompt. We’d test showing the saved changes first. [Neither study proves](results/stage3/validation/README.md) that skipping calls saves money or improves success.
+**TL;DR:** We built a small database in Rust for AI agent runs and tested it against ClickHouse. It opened [all 15 test runs faster](results/stage2.1/README.md) and used less disk space on our main data set. ClickHouse was faster for totals, common words and queries during writes. On [two other data sets](results/stage2.1/proof/README.md#swe-agent-and-agentlogs), ClickHouse used 3% to 5% less space. For most teams, we would still choose ClickHouse. We then used the data to [study why agents repeat work](docs/stage-3.md). The next step is to test an edit preview on new tasks. We have not tested Amazon S3, long loads or power cuts.
 
-[Our Rust store opened all 15 test runs faster than ClickHouse](results/stage2.1/README.md) on local Exgentic data. ClickHouse won on common words and summaries. Real S3 and long-running tests remain open.
+An AI agent can take hundreds of steps to finish a task. The record of those steps is called a **trace**. When an agent fails, you open its trace to see what it read, which tools it called and where it went wrong.
 
-## What can you do with TraceDB?
+Traces are awkward to store. Many agents send the whole conversation again with every request, so the same messages appear many times. In our main data set, the inputs add up to 20.9 GB, and [95% of that text](results/context/README.md) had already appeared earlier in the same run.
 
-Use this Rust command-line tool to find an error in an AI agent's output. Then open the run to see which tools the agent called and what happened before the error. You can also check token use and cost.
+This project asks two questions. Can a database made for traces beat a well-configured ClickHouse? And what can the traces tell us about how agents work?
 
-We call the record of a run a **trace**. Each recorded step, such as a model call, is a **span**. A session can contain several traces.
+## Results
 
-## The three stages
+We used 626,278 steps from the public [Exgentic](https://huggingface.co/datasets/Exgentic/traces-v2) data. Times are median milliseconds on one four-core ARM machine. Both programs read local files and sent answers over TCP.
 
-1. **Test ClickHouse (done).** We loaded three public data sets and tried different ways to store the same steps. We measured query time and disk use. The [first test](results/exgentic/README.md) looked at one run. The [second test](results/study/README.md) included runs with up to 1,214 steps. The [third test](results/swe/README.md) checked whether the speed gain held for coding agents. The [full test](results/full/README.md) used all 526 source files and checked where ClickHouse stored every run.
-2. **Build a trace database in Rust (done).** Our store uses Apache DataFusion, a library that runs SQL. [Stage 2](docs/stage-2.md) explains the design and the [first results](results/stage2/README.md). [Stage 2.1](docs/stage-2.1.md) added new data, a word index, S3 and several users. Its [results](results/stage2.1/README.md) show where each program wins.
-3. **Investigate repeated work (analysis complete).** [Stage 3](docs/stage-3.md) checked what agents saw when they repeated searches and reread files. The next test would compare new tasks with and without an edit preview.
+| Task | ClickHouse | TraceDB |
+|---|---:|---:|
+| Open a run, 15 runs | 11.7 | **8.0** |
+| Open the largest run, 271 MB | 246.1 | **159.0** |
+| Find a rare word | 6.6 | 7.0 |
+| Find a common word | **12.1** | 31.1 |
+| Summarize each model | **23.2** | 38.1 |
+| Find the 20 most expensive sessions | **16.1** | 22.6 |
+| Disk space with a word index | 1,314 MB | **485 MB** |
 
-A comparison with SmithDB remains optional. We have not tested it.
+Bold marks the better result. We treat gaps below one millisecond as equal. ClickHouse uses the best table design we found for it, not its default setup.
 
-## Earlier results
+The connection matters for large answers. When TraceDB sent its answers through a pipe, it lost the two largest runs. [Read the full results and test conditions](results/stage2.1/README.md).
 
-- [Stage 1](docs/stage-1.md) tested ClickHouse on three complete data sets. Sorting AgentLogs by model cut one summary from 539.2 to 22.8 ms. Sorting by session made individual lookups faster.
-- [Iceberg files](results/iceberg/README.md) used 404 MB. ClickHouse's own table used about 1.05 GB before its word index. ClickHouse opened a full run in 16.2 ms from Iceberg and 10.3 ms from its own table.
-- [A small second table for summaries](results/split/README.md) cut ClickHouse's total storage from 3.88 GB to 1.31 GB.
-- [Repeated messages](results/context/README.md): saving each one once per run cut the compressed inputs from 852 MB to 155 MB.
-- [Repeated tool calls](results/workflows/README.md) include retries and checks after edits. [Recovering missing queries](results/stage3/search-audit/reconcile.tsv) removed 2,136 false matches and added three missed repeats.
-- [Stage 2.1](docs/stage-2.1.md) measured a median of 8.0 ms to open a run over local TCP, against 11.7 ms for ClickHouse. Our indexed store used 485 MB against 1.31 GB. [ClickHouse used less space on two other data sets](results/stage2.1/proof/README.md#swe-agent-and-agentlogs).
+## How it works
+
+TraceDB uses [Apache DataFusion](https://datafusion.apache.org/), a library that runs SQL. It keeps its data in Parquet files:
+
+- **Steps**, sorted by run. All steps of one run sit together, so the program can read them quickly.
+- **Messages**, saved once per run. Each step keeps a list of message numbers. The program joins the messages again when you ask for the full text, and the result matches the original byte for byte.
+- **A summary**, sorted by time. It holds only the short fields that totals need.
+- **A word index**, which lists the messages that contain each word.
+
+You can add steps while other programs read. TraceDB can also read a store from S3 and answer questions over HTTP. [Stage 2](docs/stage-2.md) explains the design. [Stage 2.1](docs/stage-2.1.md) explains the index, writes and S3.
+
+## Should you use it?
+
+Use ClickHouse if you need one database for many kinds of questions.
+
+TraceDB may be useful if you mostly open single runs and your agents resend the whole conversation. It is a research program. The HTTP server has no login and only accepts connections from the same machine.
 
 ## Try 150 sessions
 
-Use a Linux machine with an ARM64 or x86-64 processor. Install stable Rust with Cargo, a C linker, Bash, curl, tar, dpkg-deb and sha256sum. The scripts install a fixed version of ClickHouse locally. You can run them without Docker or root access.
+You need Linux on ARM64 or x86-64, stable Rust with Cargo, a C linker, Bash, curl, tar, dpkg-deb and sha256sum. You do not need Docker or root access.
 
-Use a machine that only you can access. The server listens on `127.0.0.1:19090`. Anyone on the machine can connect without a password.
+The example uses ClickHouse to turn the public files into one row per step. The scripts install a fixed version inside the project folder. Its server has no password and listens on `127.0.0.1`, so use a machine that only you can access.
 
-From the project folder, start the server. Leave this terminal open.
+1. Download ClickHouse and the sample. Start the server and leave this terminal open.
 
-```sh
-scripts/setup-clickhouse
-scripts/fetch-exgentic --sample
-scripts/ch server
-```
+   ```sh
+   scripts/setup-clickhouse
+   scripts/fetch-exgentic --sample
+   scripts/ch server
+   ```
 
-Open a second terminal in the same folder. Build the tool and load the sample. The next commands search for the word `error`, show one example run, print totals and test query speed.
+2. Open a second terminal in the same folder. Build both programs. The first build can take more than ten minutes.
 
-```sh
-cargo build --locked
-target/debug/tracedb --sample ingest exgentic
-target/debug/tracedb --sample search --token error --limit 3
-target/debug/tracedb --sample trace d35ef400ff7ca6e2943c4f34e9040e21
-target/debug/tracedb --sample stats --by model
-target/debug/tracedb --sample stats --by tool
-target/debug/tracedb --sample stats --by session --limit 5
-target/debug/tracedb --sample benchmark --runs 3 --scan
-```
+   ```sh
+   cargo build --release --locked --workspace
+   ```
 
-Each sample table should contain 15,093 steps. Press Ctrl+C in the first terminal to stop the server. Run `scripts/ch server` to restart it.
+3. Load the sample, export its steps and build a TraceDB store.
 
-Git ignores the `.local/` folder. It holds the database, downloads and logs. If you move the project, build the tool again so it can find the scripts.
+   ```sh
+   target/release/tracedb --sample ingest exgentic
+   scripts/ch -q "SELECT * FROM tracedb.sample_trace
+     ORDER BY trace_id, start_time, span_id FORMAT Parquet" > .local/sample.parquet
+   target/release/tracestore build --from .local/sample.parquet
+   target/release/tracestore verify --from .local/sample.parquet
+   ```
 
-## Follow a query
+   `verify` should report that all fields match in 15,093 steps.
 
-- [Load the steps](sql/import.sql). Each source file stores sessions in Parquet format. ClickHouse uses `ARRAY JOIN` to make one row per step. The [table definition](sql/spans.sql) lists the fields we keep. Other fields stay in the source files.
-- [Read one run](sql/queries/trace.sql). By default, you see the steps in time order. Add `--full` after the trace ID to get all stored fields as one JSON object per line. We keep steps even if the data omits their parent step.
-- [Check costs](sql/queries/sessions.sql). Each step repeats the session cost. We count it once per session. Model totals include retries, simulated users and judges. Tool totals cover `execute_tool`. Status code 2 marks a step that failed. The session can still succeed.
-- [Search for a phrase](sql/queries/substring.sql). Use `search 'permission denied'` to match the exact text, including case, in a request, response, tool argument or tool result. [Word search](sql/queries/token.sql) accepts one word made of ASCII letters or digits. The table sorted by run has a text index for all four fields. Both searches show the newest matches first.
+4. Ask some questions.
 
-## See how much data ClickHouse can skip
+   ```sh
+   target/release/tracestore search error --limit 3
+   target/release/tracestore trace d35ef400ff7ca6e2943c4f34e9040e21
+   target/release/tracestore stats --by model
+   target/release/tracestore sessions --limit 5
+   target/release/tracestore sql 'SELECT count(*) FROM spans'
+   ```
 
-Run this command to see how ClickHouse finds the same run in each table. Look for **Granules** under **PrimaryKey**. A granule is a group of rows. The first number tells you how many groups ClickHouse selects. The second tells you how many groups the table has.
+Add `--full` to `trace` to see the messages. Press Ctrl+C in the first terminal to stop ClickHouse. TraceDB does not need it after step 3.
 
-```sh
-for layout in time trace; do
-  { echo 'EXPLAIN indexes = 1'; cat sql/queries/trace.sql; } |
-    scripts/ch --param_table="sample_$layout" --param_trace=d35ef400ff7ca6e2943c4f34e9040e21
-done
-```
+Everything you download or build goes into `.local/` and `target/`. Git ignores both. `build` never replaces a store. To repeat step 3, delete `.local/store` first.
 
-When steps from one run sit together, ClickHouse can skip most groups. When steps from many runs share the same time, it has to check more groups.
+The project has two programs. `tracestore` is the TraceDB database. `tracedb` is the tool we used to load and test ClickHouse. The [ClickHouse guide](docs/clickhouse-guide.md) covers `tracedb` and the full data.
 
-To check whether ClickHouse uses the [text index](sql/text_index.sql), look for `payload_tokens` in the output.
+## What we learned
 
-```sh
-{ echo 'EXPLAIN indexes = 1'; cat sql/queries/token.sql; } |
-  scripts/ch --param_table=sample_trace --param_text=error --param_limit=20
-```
+| Stage | Question | Short answer |
+|---|---|---|
+| [1. ClickHouse](docs/stage-1.md) | How much does row order matter? | Often a lot. One question took 539 ms in one order and 23 ms in another. |
+| [1.5. Storage designs](docs/stage-1.5.md) | What is the best design to beat? | One full table sorted by run and a small one sorted by time. It cut ClickHouse from 3.88 to 1.31 GB. |
+| [2. First version](docs/stage-2.md) | Can our own store beat that? | Only for small runs. Large runs and searches were slow. |
+| [2.1. Current version](docs/stage-2.1.md) | Can we fix the slow parts? | Mostly. It now opens runs faster, but ClickHouse is still better for general use. |
+| [3. Repeated work](docs/stage-3.md) | Do agents waste steps? | Sometimes. But some steps that look wasted catch mistakes. |
 
-## Full experiment
+## Limits
 
-The Exgentic team published [Exgentic Traces v2](https://huggingface.co/datasets/Exgentic/traces-v2) under [CDLA-Permissive-2.0](https://cdla.dev/permissive-2-0/). The download script checks all nine files against saved checksums. They total about 479 MB. The input messages alone take up 20.9 GB before compression.
+- We tested on one machine with files already in memory. We used a local copy of the S3 service, not Amazon S3.
+- We chose the questions ourselves. We have not checked them with people who investigate agent runs.
+- Stage 3 studies past runs. It does not prove that skipping a step saves money or helps an agent.
 
-Use at least 16 GB of RAM. Leave extra disk space for ClickHouse to combine files. Keep the server running and load one data set at a time.
+Each results page lists its own limits and how to repeat the test.
 
-```sh
-scripts/fetch-exgentic
-target/debug/tracedb ingest exgentic
-target/debug/tracedb --layout time stats --by benchmark
-scripts/ch < sql/storage.sql
-target/debug/tracedb benchmark --runs 5 --scan > .local/summary.tsv
-```
+## Find your way around
 
-The import rebuilds both full tables. It checks for 626,278 distinct steps across 10,573 sessions and verifies the total size of the input text. It then replaces each table separately. The sample tables stay unchanged. Wait for the import to finish before you measure query times.
+| Folder | Contents |
+|---|---|
+| [`store/`](store) | The TraceDB database, `tracestore` |
+| [`src/`](src) and [`sql/`](sql) | The ClickHouse tool, `tracedb`, and its queries |
+| [`docs/`](docs) | One article per stage, and the ClickHouse guide |
+| [`results/`](results) | Findings, with the measurements behind them |
+| [`study/`](study) | Code and steps to repeat each test |
 
-## How the speed test works
-
-The [test](src/benchmark.rs) reads one run of about 40 steps, calculates model totals, ranks sessions and finds the newest 20 steps with the word `error`. It runs the same SQL on both tables and checks that the answers match.
-
-The test runs each query once before timing it. The tables take turns going first. ClickHouse cannot reuse saved answers or filter decisions. The operating system and storage can still keep data in memory. With `--scan`, the test also searches the table sorted by run without using the text index. Each search can read several gigabytes.
-
-[Query times](sql/metrics.sql) come from the server log. They exclude the time to start the client. Read counts show how much data ClickHouse processed, which can differ from what it read from disk.
-
-To see individual times and CPU use, copy the run ID from the terminal. Include its final slash. Run this command within seven days.
-
-```sh
-scripts/ch --param_run='tracedb-REPLACE_ME/' < sql/measurements.sql
-```
-
-## Tests
+## Run the tests
 
 ```sh
 cargo fmt --all --check
 cargo clippy --release --workspace --all-targets -- -D warnings
 cargo test
 cargo test --release -p tracestore
-# Compares ClickHouse and tracestore on made-up steps. Needs scripts/setup-clickhouse
-cargo build --release -p tracestore
+```
+
+This test compares both databases on made-up steps. It needs Python 3.11 or later and `scripts/setup-clickhouse`.
+
+```sh
 TRACESTORE="$PWD/target/release/tracestore" python3 -B study/stage2/test_stage2.py
-# Requires the server and a completed sample import
+```
+
+These tests need the ClickHouse server and the sample from step 3.
+
+```sh
 cargo test -- --ignored --test-threads=1
 ```
+
+## Data
+
+This repository holds measurements, not trace text. The scripts download the data from its publishers:
+
+- [Exgentic Traces v2](https://huggingface.co/datasets/Exgentic/traces-v2), CDLA-Permissive-2.0
+- [AgentLogs](https://huggingface.co/datasets/risenlab/agentlogs) by RISEN Lab, CC BY 4.0
+- [SWE-agent trajectories](https://huggingface.co/datasets/nebius/SWE-agent-trajectories) by Nebius, CC BY 4.0

@@ -1,18 +1,20 @@
 # What we learned from 80 million agent records in ClickHouse
 
-We wanted to build a trace database in Rust. First we had to answer an awkward question. What would our database do better than a well-configured ClickHouse?
+We wanted to build a database for AI agent traces. First we had to answer an awkward question. What would it do better than a well-configured ClickHouse?
 
-One way to find out was to give ClickHouse two jobs. Help a developer work out why one agent failed. Then help the same developer find out whether the problem affected other runs.
+So we started with ClickHouse. We loaded three public data sets and asked it to do two jobs. The first was to show everything one agent did, so a developer can work out why it failed. The second was to check whether the same problem affected other runs.
 
-The first job rewards keeping a run together. The second can reward keeping a model's events together. On AgentLogs, the difference between the two arrangements was **3.7 milliseconds** for opening a session and **over half a second** for summarizing one model. If you spend most of your day comparing models, you might happily pay those extra 3.7 milliseconds.
+The two jobs want the data in different orders. The first is fastest when all steps of a run sit together. The second can be fastest when all steps of a model sit together.
 
-The surprise was how much the order changed the size of the text. On Exgentic, the same compressor took **2.38 GB** to store the input messages in time order and **852 MB** in run order. That result raised another question. When an agent repeats itself, are we looking at wasted work, a useful habit, or just another copy of the conversation?
+**Row order made a large difference on two of the three data sets.** On AgentLogs, sorting by session made it 3.7 milliseconds faster to open a session. Sorting by model made a summary of one model more than half a second faster. If you spend most of your day comparing models, you might happily pay those 3.7 milliseconds.
+
+Order also changed how much space the text used. The same compressor needed **2.38 GB** for the Exgentic input messages in time order and **852 MB** in run order.
 
 ## What we built
 
 A trace records what happened during an agent run. A step in that record is called a span. If an agent reads a file, edits it and runs a test, we might see three tool calls surrounded by several model calls. A session can contain more than one trace.
 
-Our [Rust command-line tool](../src/main.rs) loads Exgentic into ClickHouse. It can show the steps of a run, search messages and summarize cost and token use. Python and SQL handle the other two imports and the wider experiments. ClickHouse stores the data and runs the queries. We built the DataFusion version later, in [Stage 2](stage-2.md).
+Our [Rust command-line tool](clickhouse-guide.md) loads Exgentic into ClickHouse. It can show the steps of a run, search messages and summarize cost and token use. Python and SQL handle the other two imports and the wider experiments. ClickHouse stores the data and runs the queries. We built the DataFusion version later, in [Stage 2](stage-2.md).
 
 We used all 526 source files selected for these three collections. We kept the fields needed for each test. The units differ across collections.
 
@@ -26,7 +28,7 @@ Our 24 GB ARM machine had four cores and a 150 GiB disk. The AgentLogs files alo
 
 ## Which questions did we actually ask?
 
-Suppose a developer reports that an agent keeps failing to run tests. The following is an example investigation. The queries are real. We didn't establish that these particular failures occurred.
+Suppose a developer reports that an agent keeps failing to run tests. This table shows how the investigation might go. The queries are real, but the incident is made up.
 
 | Question | What the query returns | What you might do next |
 |---|---|---|
@@ -125,19 +127,13 @@ Consider three cases.
 
 Prior work gives us a starting point. [Analyzing and Mitigating Cost-Inefficient Behaviors in Coding Agents](https://arxiv.org/abs/2609.30725) studies repeated retrieval, scripts and tests. [Agent Workflow Memory](https://arxiv.org/abs/2409.07429) extracts common routines from past runs and supplies them to agents on later tasks.
 
-A first experiment could record a content ID for each file version, tool input and result. A content ID is a short value computed from the contents. It lets us recognize an unchanged file even when the agent reads it in two different runs. We'd also need to record which actions changed the working state and how the task ended. Our current tables don't consistently capture that information.
+To tell these cases apart, you need to know what each call returned and what changed in between. We started that work in [Stage 1.5](stage-1.5.md) and checked it in [Stage 3](stage-3.md).
 
-Then ask which repeated calls returned the same result without any relevant change, and which sequences recur across successful attempts. Review examples before automating anything. A successful team may simply have easier tasks. Try the proposed shortcut or tool on new, comparable tasks and measure success, cost and time together.
+## What came next
 
-## What would we build next?
+Keeping two full copies of Exgentic gives fast answers to both kinds of question, but it costs 3.88 GB. [Stage 1.5](stage-1.5.md) looked for a ClickHouse design that keeps both speeds without the second copy.
 
-The first ClickHouse design to beat keeps the full text once, sorted by run. A second, smaller table holds the times, IDs, model names, errors and token counts needed for summaries. Keeping two full Exgentic copies cost 3.88 GB. Can the smaller table match the 4.2 ms time summary while preserving fast lookups?
-
-The output could be a saved SQL query, a small result file and an HTML report generated when someone asks a question. A permanent dashboard makes sense if someone needs to watch the same numbers repeatedly. Either way, the report should show which data and query produced it.
-
-[ClickHouse can also read Iceberg tables](https://clickhouse.com/docs/reference/engines/table-engines/integrations/iceberg). Iceberg gives us a way to describe a shared collection of data files. We could have ClickHouse and DataFusion read the same snapshot to compare how they execute a query. We'd separately compare the best complete storage design each can offer. Those experiments answer different questions.
-
-This stage tested only ClickHouse's native MergeTree tables. We tested [Iceberg](../results/iceberg/README.md) and [DataFusion](stage-2.md) later. We still haven't shown a reason to replace ClickHouse, and SmithDB remains untested.
+This stage tested only MergeTree, ClickHouse's own table format. It gave us no reason to replace ClickHouse.
 
 ## How much confidence should we have?
 
@@ -148,3 +144,5 @@ We timed 15 individual examples per data set. We picked three from each quarter 
 We checked [counts and checksums for every run](../results/full/all.tsv) across the tables. They matched. Those checks can't detect fields omitted from both imports. We also changed merge settings for the large AgentLogs import, so the earlier sample and full timings differ in more than data volume.
 
 For the commands, settings and raw measurements, see the [full experiment](../results/full/README.md). To try the tool with 150 sessions, start with the [small example](../README.md#try-150-sessions).
+
+Next: [finding the ClickHouse design to beat](stage-1.5.md)
