@@ -1,0 +1,11 @@
+group	sessions	meaning
+same_file_new_text	627	Read a changed project file again and saw new text
+same_file	292	Read a changed project file again, new text not confirmed
+unclear	16	Unclear which file was changed or read
+other_file	20	Changed a project file, then read other files
+made_file	25	Read only a file the agent had made
+made_file_not_read	148	Changed only files the agent had made, then read other files
+failed_edit	16	The change reported an error
+no_edit	129	No file edit, such as a delete or a git command
+total	1273	Sessions with the read, change, read pattern
+same_file_before_and_after	878	Overlaps the first two groups: also read the file before the change
