@@ -1,0 +1,13 @@
+benchmark	pattern	design	percent_that_reach_trigger	percent_of_pairs_that_differ	goal	points_after_trigger	pairs_needed
+browsecompplus	same call, same result	start both arms at the trigger	100	26.0	gain	5	808
+browsecompplus	same call, same result	start both arms at the trigger	100	26.0	gain	10	196
+browsecompplus	same call, same result	start both arms at the trigger	100	26.0	margin	5	643
+browsecompplus	same call, same result	run every task from the start	63.0	26.0	gain	5	2046
+browsecompplus	same call, same result	run every task from the start	63.0	26.0	gain	10	506
+browsecompplus	same call, same result	run every task from the start	63.0	26.0	margin	5	643
+swebench	read > change > read	start both arms at the trigger	100	23.5	gain	5	731
+swebench	read > change > read	start both arms at the trigger	100	23.5	gain	10	177
+swebench	read > change > read	start both arms at the trigger	100	23.5	margin	5	582
+swebench	read > change > read	run every task from the start	100.0	23.5	gain	5	731
+swebench	read > change > read	run every task from the start	100.0	23.5	gain	10	177
+swebench	read > change > read	run every task from the start	100.0	23.5	margin	5	582

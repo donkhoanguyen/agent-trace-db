@@ -1,0 +1,6 @@
+report	result
+coverage.tsv	identical
+tools.tsv	identical
+repeats.tsv	identical
+redundant-tools.tsv	identical
+outcomes.tsv	identical
