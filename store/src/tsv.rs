@@ -132,8 +132,8 @@ fn write_value(column: &ArrayRef, row: usize, out: &mut Vec<u8>) -> Result<()> {
 /// Write text in blocks. Most blocks need no escape, and the compiler checks a whole
 /// block with a few vector instructions.
 fn write_text(text: &[u8], out: &mut Vec<u8>) {
-    let mut blocks = text.chunks_exact(32);
-    for block in &mut blocks {
+    let (blocks, remainder) = text.as_chunks::<32>();
+    for block in blocks {
         // This also catches \x0b, which needs no escape. write_block handles that.
         let special = block.iter().fold(false, |found, b| {
             found | (*b == 0) | (*b == b'\'') | (*b == b'\\') | (b.wrapping_sub(8) < 6)
@@ -143,7 +143,7 @@ fn write_text(text: &[u8], out: &mut Vec<u8>) {
             false => out.extend_from_slice(block),
         }
     }
-    write_block(blocks.remainder(), out);
+    write_block(remainder, out);
 }
 
 fn write_block(text: &[u8], out: &mut Vec<u8>) {

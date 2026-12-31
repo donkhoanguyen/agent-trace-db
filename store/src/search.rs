@@ -341,7 +341,7 @@ fn parallel<T: Send>(jobs: usize, work: impl Fn(usize) -> Result<T> + Sync) -> R
         }
     };
     let mut done = std::thread::scope(|scope| {
-        let others: Vec<_> = (1..cores.min(jobs)).map(|_| scope.spawn(&run)).collect();
+        let others: Vec<_> = (1..cores.min(jobs)).map(|_| scope.spawn(run)).collect();
         let mut done = run()?;
         for other in others {
             done.extend(other.join().expect("a search thread stopped")?);
