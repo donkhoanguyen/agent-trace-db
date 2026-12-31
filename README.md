@@ -9,8 +9,9 @@
 - **Totals:** ClickHouse is faster. Model totals took 23 ms, against 38 ms for our store.
 - **Size:** our store uses 485 MB with its word index. ClickHouse uses 1.31 GB. On [two other data sets](results/stage2.1/proof/README.md#swe-agent-and-agentlogs), ClickHouse was 3% to 5% smaller than our store.
 - **New data:** our store can [add steps while queries run](results/stage2.1/writes/README.md). ClickHouse answers faster during those writes.
+- **Agent habits:** we [accounted for differences between tasks](results/stage3/validation/README.md). In BrowseCompPlus, runs with repeated calls that gave the same result had a 14 percentage point lower success rate. One model accounted for 137 of those 156 runs. Reading again after an edit had no clear link to fixing SWE-bench bugs. Neither result shows cause. Both need a paired test.
 
-We used one machine and a local imitation of S3. We still need to test Amazon S3, long loads and power cuts. Next, we want to use the traces to find repeated work in agent runs. [Read the Stage 2.1 write-up](docs/stage-2.1.md).
+We used one machine and a local imitation of S3. We still need to test Amazon S3, long loads and power cuts. Next, we’ll check which repeated searches and file reads served a purpose. [Read the Stage 2.1 write-up](docs/stage-2.1.md).
 
 ## What can you do with TraceDB?
 

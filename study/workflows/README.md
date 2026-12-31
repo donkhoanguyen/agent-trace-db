@@ -46,7 +46,7 @@ A sequence has two to four steps. We join back-to-back calls to the same tool in
 
 ## What can go wrong?
 
-- Task difficulty can explain a difference. The table has no task ID, so we cannot compare attempts at the same task.
+- Task difficulty can explain a difference. This import leaves out task IDs. [Stage 3](../stage3/validation/README.md) reads them from the source and checks the SWE-bench test scores separately from the success flag.
 - Agents that struggle make more calls and more repeats. The repeats may follow from the trouble, not cause it. Matching on call count can also hide a real effect.
 - Something outside the tool log can change state. Examples are a simulated user, a background job or the clock.
 - An agent may read text again because it no longer has the first copy in its context.
