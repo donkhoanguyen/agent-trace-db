@@ -92,11 +92,16 @@ async fn plans_rebuild_only_when_asked_and_keep_run_order() -> Result<()> {
         plan("SELECT * FROM spans WHERE trace_id = '0007' ORDER BY start_time, span_id").await;
     assert!(full.contains("RebuildExec"), "{full}");
     assert!(!full.contains("SortExec"), "{full}");
-    // The merge must see piece numbers, not joined inputs.
-    let place = |name: &str| full.find(name).unwrap_or(usize::MAX);
+    // One run is one sorted stream. Splitting and merging it again only costs time.
+    for step in ["SortPreservingMergeExec", "RepartitionExec"] {
+        assert!(!full.contains(step), "{full}");
+    }
+    // Several streams need the merge. It must see piece numbers, not joined inputs.
+    let all = plan("SELECT * FROM spans ORDER BY trace_id, start_time, span_id LIMIT 3").await;
+    let place = |name: &str| all.find(name).unwrap_or(usize::MAX);
     assert!(
         place("RebuildExec") < place("SortPreservingMergeExec"),
-        "{full}"
+        "{all}"
     );
     Ok(())
 }

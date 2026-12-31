@@ -445,12 +445,12 @@ impl PhysicalOptimizerRule for RebuildLast {
                 return Ok(Transformed::no(plan));
             }
             // A single sorted stream can go straight to the jobs. Splitting and
-            // immediately merging it adds no parallel work. Keep a merge that
-            // enforces a row limit or whose input order is not guaranteed.
+            // immediately merging it adds no parallel work. The merge needs sorted
+            // input, so a single stream is already in order. A merge can also hold a
+            // row limit. Keep that one.
             let merged = match rebuild.steps.downcast_ref::<RepartitionExec>() {
                 Some(split)
                     if merge.fetch().is_none()
-                        && split.preserve_order()
                         && split.input().output_partitioning().partition_count() == 1 =>
                 {
                     split.input().clone()
