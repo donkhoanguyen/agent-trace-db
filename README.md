@@ -142,7 +142,9 @@ These tests need the ClickHouse server and the sample from step 3.
 cargo test -- --ignored --test-threads=1
 ```
 
-## Data
+## License and data
+
+The code uses the [Apache License 2.0](LICENSE). The data sets keep their own licenses.
 
 This repository holds measurements, not trace text. The scripts download the data from its publishers:
 
