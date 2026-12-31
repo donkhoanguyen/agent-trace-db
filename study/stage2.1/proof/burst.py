@@ -29,6 +29,11 @@ def main():
         'store': (lambda: lab.tracestore(lab.INPUT / 'store'), store_line, 'spans'),
         'store_short_line': (lambda: lab.tracestore(lab.INPUT / 'store', '--waiting', '16'), store_line, 'spans'),
     }
+    reference = []
+    for params in largest:
+        url, body = lab.native(questions.native('full'), params, lab.SHARED)
+        reference.append(dict(name='full', url=url, body=body))
+    expected, _ = load(reference, 1)
     for design, (start, line, table) in designs.items():
         for question, requests in cases.items():
             if requests:
@@ -39,6 +44,9 @@ def main():
                 url, body = lab.native(sort.format(table), {})
                 lines = [(url.replace('TabSeparated', 'Null'), body)]
             lines = [dict(name=question, url=url, body=body) for url, body in lines]
+            if requests:
+                for i, item in enumerate(lines):
+                    item['digest'] = expected[i % len(expected)]['digest']
             if len(lines) == 1:
                 lines *= args.clients
             with start() as program:

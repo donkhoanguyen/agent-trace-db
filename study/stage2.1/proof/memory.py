@@ -6,6 +6,7 @@ and memory, but not compression.
 import argparse
 import csv
 import sys
+import uuid
 from datetime import datetime, timedelta
 
 import lab
@@ -52,10 +53,12 @@ def main():
                         engine = lab.Store() if ours else ClickHouse(lab.PRIVATE)
                         sql = questions.ours(name) if ours else questions.native(name, *tables)
                         before = program.memory('VmRSS')
+                        tag = uuid.uuid4().hex
+                        settings = {} if ours else dict(log_comment=tag)
                         for i, (bucket, rows, params) in enumerate(examples):
                             params = shifted(params) if size == 'more' else params
                             for repeat in range(args.repeats + 1):
-                                found = engine.run(sql, params)
+                                found = engine.run(sql, params, **settings)
                                 if answers.setdefault(i, found[1:]) != found[1:]:
                                     raise ValueError(f'{design} gives another answer to {name} {i}')
                                 if rows not in (None, found.rows):
@@ -67,9 +70,10 @@ def main():
                         peak = program.memory()
                         if not ours:
                             engine.query('SYSTEM FLUSH LOGS')
-                            largest = engine.query("""SELECT max(memory_usage) FROM system.query_log
-                                WHERE type='QueryFinish' AND query_id IN (SELECT query_id FROM system.query_log
-                                WHERE event_time > now() - INTERVAL uptime() SECOND)""").strip()
+                            largest = engine.query(f"""SELECT max(memory_usage) FROM system.query_log
+                                WHERE type='QueryFinish' AND log_comment='{tag}'""").strip()
+                            if not int(largest):
+                                raise ValueError('No query memory in the log')
                         peaks.writerow([size, name, design, before, peak, largest])
                 sys.stdout.flush()
                 f.flush()

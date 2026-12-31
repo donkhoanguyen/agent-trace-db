@@ -14,6 +14,12 @@ FIELDS = ['delay_ms', 'question', 'design', 'item', 'bucket', 'rows', 'repeat', 
           'gets', 'heads', 'lists', 'bytes']
 
 
+def start_store():
+    # Exclude requests from ClickHouse startup from the store opening count.
+    lab.counts()
+    return lab.tracestore('s3://lab/store')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--delays', type=int, nargs='+', default=[0, 20, 50])
@@ -25,8 +31,8 @@ def main():
     with lab.gateway(), lab.delay():
         for wait in args.delays:
             lab.control(f'delay/{wait}')
-            # New processes, so every delay starts with empty caches.
-            with lab.clickhouse('db_s3'), lab.tracestore('s3://lab/store'):
+            # Restart both processes. The local ClickHouse disk cache persists.
+            with lab.clickhouse('db_s3'), start_store():
                 opened = lab.counts()
                 out.writerow([wait, 'open', 'store_s3', 0, 'all', '', 0, '', '', *numbers(opened)])
                 native, store, shared = ClickHouse(lab.PRIVATE), lab.Store(), ClickHouse(lab.SHARED)

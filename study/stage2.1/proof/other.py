@@ -1,6 +1,7 @@
 """Ask the Stage 1 questions about SWE-agent and AgentLogs in both programs."""
 import argparse
 import csv
+from contextlib import ExitStack
 import sys
 
 import lab
@@ -62,7 +63,7 @@ def main():
     args = parser.parse_args()
     out = csv.writer(sys.stdout, delimiter='\t', lineterminator='\n')
     out.writerow(FIELDS)
-    with lab.clickhouse():
+    with lab.clickhouse(), ExitStack() as servers:
         native = ClickHouse(lab.PRIVATE)
         with open(args.sizes, 'w') as f:
             f.write('data\tdesign\tfile\tbytes\n')
@@ -83,6 +84,7 @@ def main():
                     store.stop()
                 store = lab.tracestore(lab.INPUT / f'stage21_proof_{data}', '--control',
                                        lab.INPUT / f'stage21_proof_{data}_whole')
+                servers.callback(store.stop)
                 running = data
             ours = lab.Store()
             for i, (bucket, rows, params) in enumerate(examples):
@@ -100,7 +102,6 @@ def main():
                                           f'{found.ms:.3f}', found.size])
             sys.stdout.flush()
             print(data, question, 'done', file=sys.stderr, flush=True)
-        store.stop()
 
 
 if __name__ == '__main__':

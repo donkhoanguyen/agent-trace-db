@@ -8,7 +8,7 @@ use anyhow::{Result, bail};
 use datafusion::arrow::record_batch::RecordBatch;
 use datafusion::common::ScalarValue;
 use datafusion::physical_plan::execute_stream;
-use datafusion::prelude::SessionContext;
+use datafusion::prelude::{SQLOptions, SessionContext};
 use futures::{StreamExt, TryStreamExt, stream::BoxStream};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -28,6 +28,8 @@ const SMALL: usize = 64 << 10;
 #[derive(Deserialize)]
 pub struct Request {
     pub sql: String,
+    #[serde(skip)]
+    pub(crate) options: SQLOptions,
     #[serde(default)]
     pub params: BTreeMap<String, Value>,
     #[serde(default)]
@@ -92,7 +94,7 @@ pub async fn chunks(
             },
         ));
     }
-    let frame = tables::query(ctx, &request.sql, &params).await?;
+    let frame = tables::query_with_options(ctx, &request.sql, &params, request.options).await?;
     let silent = request.format == Format::Null;
     let context = Arc::new(frame.task_ctx());
     let plan = frame.create_physical_plan().await?;
