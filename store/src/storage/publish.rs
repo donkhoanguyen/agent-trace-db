@@ -30,6 +30,11 @@ const HELD: &str = "steps.parquet";
 
 /// Make a new or renamed file in this folder survive a power cut.
 pub fn sync_folder(folder: &Path) -> Result<()> {
+    let folder = if folder.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        folder
+    };
     File::open(folder)?
         .sync_all()
         .with_context(|| folder.display().to_string())
@@ -169,9 +174,12 @@ impl Writer {
             entries.collect()
         };
         if !listed.contains(ROOT) {
-            let keep = [LIST, NEW_LIST, PARTS, APPEND, COMPACT];
-            let mut files = entries(&self.store)?;
-            files.retain(|path| !keep.iter().any(|name| path.ends_with(name)));
+            // The root may also contain files that do not belong to the store.
+            let data = [HELD, "pieces.parquet", "summary.parquet", "words.parquet"];
+            let files: Vec<_> = entries(&self.store)?
+                .into_iter()
+                .filter(|path| path.is_file() && data.iter().any(|name| path.ends_with(name)))
+                .collect();
             if !files.is_empty() {
                 remove(&self.store, files)?;
             }
@@ -179,6 +187,9 @@ impl Writer {
         let parts = self.store.join(PARTS);
         if parts.exists() {
             for folder in entries(&parts)? {
+                if !folder.symlink_metadata()?.is_dir() {
+                    continue;
+                }
                 let name = folder.file_name().context("name")?.to_string_lossy();
                 if !listed.contains(format!("{PARTS}/{name}").as_str()) {
                     remove(&folder, entries(&folder)?)?;

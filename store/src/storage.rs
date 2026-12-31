@@ -348,6 +348,7 @@ pub async fn build_rows(
     let mut keys: Option<RowConverter> = None;
     // The run and the comparable key of the previous step.
     let mut last: Option<(String, OwnedRow)> = None;
+    let mut seen = std::collections::HashSet::new();
     while let Some(batch) = source.next().await {
         let Rows { batch, texts } = batch?;
         ensure!(
@@ -361,6 +362,8 @@ pub async fn build_rows(
             Ok(cast(column, &DataType::Utf8)?.as_string().clone())
         };
         let runs = text(&layout.run)?;
+        let step = layout.order.last().context("Missing step column")?;
+        let spans = text(step)?;
         let inputs = match &texts {
             None => Inputs::Whole(text(&layout.shared)?),
             Some(texts) => {
@@ -397,11 +400,16 @@ pub async fn build_rows(
             }
             last = Some((run.into(), order.row(row).owned()));
             if new_run {
+                seen.clear();
                 manifest.runs += 1;
                 if let Some(pieces) = &mut pieces {
                     pieces.run.clear();
                 }
             }
+            ensure!(
+                seen.insert(spans.value(row).to_owned()),
+                "Repeated {step} in run {run}"
+            );
             match &inputs {
                 Inputs::Whole(inputs) if inputs.is_valid(row) => {
                     let input = inputs.value(row);
