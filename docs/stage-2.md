@@ -1,5 +1,7 @@
 # What we learned from building our own trace store
 
+> This page describes the first version. [Stage 2.1](stage-2.1.md) has the current program and results.
+
 **Our store is smaller than ClickHouse's own tables and opens small runs slightly faster. ClickHouse is faster for large runs, model and session summaries, and word searches.** We have not shown a reason to replace ClickHouse. We know which parts to improve next.
 
 [Stage 1](stage-1.md) asked what our own database could do better than a well-configured ClickHouse. In Stage 2 we built a first version in Rust and asked both programs the same questions. The [results](../results/stage2/README.md) list every time and limit.
