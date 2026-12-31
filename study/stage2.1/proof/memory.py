@@ -66,7 +66,7 @@ def main():
                                 if repeat:
                                     out.writerow([size, name, design, i, bucket, found.rows, repeat,
                                                   f'{found.ms:.3f}', found.size])
-                        largest = ''
+                        largest = 'n/a'
                         peak = program.memory()
                         if not ours:
                             engine.query('SYSTEM FLUSH LOGS')

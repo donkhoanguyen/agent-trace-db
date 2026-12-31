@@ -127,6 +127,8 @@ def more():
     if not exists('more_trace'):
         for table, source in (('more_trace', 'spans_trace'), ('more_time', 'split_time')):
             run(run(f'SHOW CREATE TABLE tracedb.{source} FORMAT TSVRaw').replace(source, table))
+        # Release obsolete parts before exporting the five copies.
+        run('ALTER TABLE tracedb.more_trace MODIFY SETTING old_parts_lifetime = 1')
         for k in range(COPIES):
             fields = change.format(k=k, days=120 * k)
             timed(f'insert copy {k}', lambda: run(

@@ -5,7 +5,11 @@ four-core Linux ARM64 machine with 23 GiB of RAM and no swap. The clients used H
 loopback. Times include reading the complete tab-separated reply. We compared the bytes
 of each answer by digest. ClickHouse had its query and query condition caches off.
 The [questions](../../../study/stage2/README.md#questions) use all 626,278 Exgentic steps
-unless stated otherwise. The store here predates the separate Stage 2.1 search changes.
+unless stated otherwise. We timed the [release build at 9f09d8a](https://github.com/donkhoanguyen/agent-trace-db/commit/9f09d8a46250abdc0d0807caaa7647f91bd51a66).
+It predates the separate Stage 2.1 search changes. After adding HTTP statement restrictions,
+conditional S3 reads and the step identity check from Writes, we rechecked one example
+of each S3 question and both mixes with 64 clients. All answers matched. We did not
+repeat the full timing series on that build.
 
 ## S3 on one machine
 
@@ -126,3 +130,55 @@ same store summary regardless of how the text is saved.
 | SWE counts by role | 13.55 | same | — | 6.30 | 6.63 |
 | AgentLogs session | 5.22 | 4.61 | 12.19 | 16.27 | — |
 | AgentLogs model events | 13.27 | same | 36.84 | 6.87 | 6.88 |
+
+## Five copies and server memory
+
+We prefixed each run and session ID with the copy number. We shifted both timestamps
+by 120 days per copy. [All 3,131,390 rows matched](verify.txt). The text repeats, so
+the copies tell us nothing about compression on new data. We asked for the same runs
+and periods in the middle copy. Model totals, session ranking and searches cover all
+copies. The rare word now fills the 20-row limit. One copy returns only 12 rows.
+
+Cells show [median ms](memory.tsv) over three repeats after warm-up / [peak resident
+MiB](peaks.tsv). Each question and size got a new process. We read Linux VmHWM after
+all its examples, including warm-ups. This includes the server itself and any retained
+memory. ClickHouse started around 550 MiB and tracestore around 37 to 46 MiB. The
+separate ClickHouse query log measures tracked allocations and excludes server overhead.
+
+| Question | Store 1× | Store 5× | ClickHouse 1× | ClickHouse 5× |
+|---|---:|---:|---:|---:|
+| full | 10.33 / 949 | 9.73 / 842 | 12.20 / 970 | 13.60 / 1123 |
+| trace | 4.95 / 73 | 5.11 / 83 | 4.85 / 565 | 4.86 / 581 |
+| window | 4.38 / 69 | 4.33 / 79 | 4.04 / 560 | 4.08 / 565 |
+| stats | 39.80 / 98 | 169.00 / 180 | 29.40 / 588 | 109.80 / 645 |
+| sessions | 22.27 / 76 | 85.71 / 99 | 19.24 / 586 | 75.38 / 613 |
+| token | 622.54 / 694 | 1247.04 / 650 | 12.07 / 571 | 34.79 / 573 |
+| rare | 3048.88 / 737 | 14682.92 / 805 | 5.95 / 557 | 10.73 / 564 |
+
+Run and time lookups changed little. Model totals took about four times as long in
+both programs. The store's rare-word scan took nearly five times as long. Peaks include
+the largest example and can vary with scheduling. The lower full-run peak on five
+copies does not establish a memory saving.
+
+## Cold file reads
+
+[Median ms after dropping cached pages](cold.tsv) use the first five examples each for
+full runs, traces and windows, plus one example per other question. Each ran three
+times per condition. Warm means we just asked the same question. Files means we asked
+Linux to evict the data with `POSIX_FADV_DONTNEED`. Restart also reopened the server
+before timing the query. Startup time is excluded.
+
+| Question | Store warm | Files | Restart | ClickHouse warm | Files | Restart |
+|---|---:|---:|---:|---:|---:|---:|
+| Full run | 13.32 | 24.35 | 33.88 | 12.65 | 47.15 | 60.07 |
+| Run without text | 6.25 | 12.17 | 15.78 | 5.28 | 16.45 | 23.32 |
+| Five minutes | 4.76 | 8.82 | 10.57 | 4.85 | 9.76 | 12.03 |
+| Model totals | 38.28 | 93.49 | 103.79 | 32.70 | 41.31 | 52.03 |
+| Costliest sessions | 21.81 | 45.32 | 48.03 | 21.47 | 26.47 | 33.20 |
+| Find error | 611.00 | 1849.97 | 824.36 | 12.40 | 25.08 | 38.26 |
+| Find walrus | 3727.61 | 5162.38 | 3984.57 | 6.88 | 12.28 | 24.39 |
+
+Linux `mincore` reported at most 0.36% of the files resident before the 114 file
+tests and 0.44% before the 114 restart tests. The process disk counters also rose.
+The virtual disk can still cache data. These numbers describe Linux file cache
+eviction only. Search varied enough that restarting sometimes appeared faster.
