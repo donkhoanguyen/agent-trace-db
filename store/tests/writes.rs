@@ -425,3 +425,25 @@ async fn a_failed_automatic_merge_does_not_fail_the_append() -> Result<()> {
     assert_eq!((retry.added, retry.parts, retry.merges), (0, 1, 1));
     holds(&out, 5).await
 }
+
+#[tokio::test]
+async fn manual_mode_preserves_parts_until_compact() -> Result<()> {
+    let folder = tempdir()?;
+    let out = folder.path().join("store");
+    store(steps(1, STEPS, 20), &out, true).await?;
+    for run in 1..5 {
+        let rows = pick(run * STEPS..(run + 1) * STEPS);
+        let path = parquet(&folder.path().join("batch.parquet"), &rows)?;
+        let status = Command::new(env!("CARGO_BIN_EXE_tracestore"))
+            .arg("--store")
+            .arg(&out)
+            .args(["append", "--no-auto-merge", "--from"])
+            .arg(path)
+            .stdout(std::process::Stdio::null())
+            .status()?;
+        assert!(status.success());
+    }
+    assert_eq!(PartList::read(&out)?.parts.len(), 5);
+    assert_eq!(compact(&out, None).await?.merged, 5);
+    holds(&out, 5).await
+}
