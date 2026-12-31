@@ -1,0 +1,17 @@
+measure	edits	sessions
+all_edits_with_a_known_file	17637	1908
+edits_to_files_the_agent_made	11961	1429
+edits_to_project_files	5676	1835
+reported_an_error	817	506
+overlapping_calls	0	0
+worked	4859	1824
+worked:same_call	89	43
+worked:next_call	2298	1166
+worked:later	1155	777
+worked:edited_again	856	400
+worked:undone	151	113
+worked:never	310	236
+next_call_only_looked_at_that_file	2274	1152
+next_call_only_looked_and_new_text_seen	1079	831
+next_call_only_looked_and_new_text_missing	539	350
+next_call_only_looked_and_nothing_to_compare	656	373

@@ -1,0 +1,16 @@
+measure	value
+sessions	1960
+tool_calls	81187
+edit_actions_with_unknown_file	701
+commands_we_could_not_read	157
+calls_that_only_looked_at_the_edited_file	2274
+of_these_new_text_seen	1079
+seen_with_read	917
+seen_with_grep	151
+seen_with_diff	11
+looks_followed_by_another_change	425
+looks_with_new_text_followed_by_another_change	141
+median_lines_read	21
+reads_a_3_line_preview_would_cover	89
+reads_a_10_line_preview_would_cover	451
+reads_a_20_line_preview_would_cover	741

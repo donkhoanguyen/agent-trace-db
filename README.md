@@ -9,6 +9,7 @@
 - **Totals:** ClickHouse is faster. Model totals took 23 ms, against 38 ms for our store.
 - **Size:** our store uses 485 MB with its word index. ClickHouse uses 1.31 GB. On [two other data sets](results/stage2.1/proof/README.md#swe-agent-and-agentlogs), ClickHouse was 3% to 5% smaller than our store.
 - **New data:** our store can [add steps while queries run](results/stage2.1/writes/README.md). ClickHouse answers faster during those writes.
+- **Agents checking edits:** in SWE-bench, showing the changed lines after an edit [might replace up to 2.8% of tool calls](results/stage3/edit-audit/README.md). We counted past calls. We still need to test it on new tasks.
 
 We used one machine and a local imitation of S3. We still need to test Amazon S3, long loads and power cuts. Next, we want to use the traces to find repeated work in agent runs. [Read the Stage 2.1 write-up](docs/stage-2.1.md).
 
