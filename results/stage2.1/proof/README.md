@@ -5,7 +5,11 @@ four-core Linux ARM64 machine with 23 GiB of RAM and no swap. The clients used H
 loopback. Times include reading the complete tab-separated reply. We compared the bytes
 of each answer by digest. ClickHouse had its query and query condition caches off.
 The [questions](../../../study/stage2/README.md#questions) use all 626,278 Exgentic steps
-unless stated otherwise. The store here predates the separate Stage 2.1 search changes.
+unless stated otherwise. We timed the [release build at 9f09d8a](https://github.com/donkhoanguyen/agent-trace-db/commit/9f09d8a46250abdc0d0807caaa7647f91bd51a66).
+It predates the separate Stage 2.1 search changes. After adding HTTP statement restrictions,
+conditional S3 reads and the step identity check from Writes, we rechecked one example
+of each S3 question and both mixes with 64 clients. All answers matched. We did not
+repeat the full timing series on that build.
 
 ## S3 on one machine
 
