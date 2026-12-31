@@ -15,7 +15,7 @@ def measure(test):
     with reference.open() as file:
         sizes = {(int(r['batch_steps']), int(r['batch'])): int(r['text_bytes'])
                  for r in csv.DictReader(file, delimiter='\t') if r['design'] == 'tracestore'}
-    write = test.writer('indexed', ['batch_steps', 'batch', 'text_bytes', 'seconds', 'peak_memory', 'index_bytes'])
+    write = test.writer('indexed', ['batch_steps', 'batch', 'text_bytes', 'seconds', 'index_bytes'])
     store = test.fresh('append')
     total = 626_278 - writes.LATER
     keys = 'SELECT trace_id, span_id FROM {} ORDER BY start_time, trace_id, span_id'
@@ -24,11 +24,11 @@ def measure(test):
         for count, number in writes.SIZES:
             for i, (path, steps, text) in enumerate(writes.batches(test, f'size{count}')):
                 assert steps == count and sizes.pop((steps, i)) == text
-                result, seconds, memory, _ = test.run(store, 'append', '--from', path)
+                result, seconds, *_ = test.run(store, 'append', '--from', path)
                 assert json.loads(result)['added'] == steps
                 parts = json.loads((store / 'store.json').read_text())['parts']
                 index = store / parts[-1]['folder'] / 'words.parquet'
-                write(steps, i, text, seconds, memory, index.stat().st_size)
+                write(steps, i, text, seconds, index.stat().st_size)
             total += count * number
             expected = test.http.run(keys.format('split_time') + f' LIMIT {total}', {})
             assert engine.run(keys.format('spans'), {}).digest == expected.digest
