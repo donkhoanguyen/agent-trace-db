@@ -1,0 +1,12 @@
+swe
+All 4311283 steps agree with the totals and the summary.
+All fields match the source in 4311283 steps.
+swe_whole
+All 4311283 steps agree with the totals and the summary.
+All fields match the source in 4311283 steps.
+agentlogs
+All 4800000 steps agree with the totals and the summary.
+All fields match the source in 4800000 steps.
+agentlogs_whole
+All 4800000 steps agree with the totals and the summary.
+All fields match the source in 4800000 steps.
