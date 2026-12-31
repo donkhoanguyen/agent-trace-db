@@ -115,7 +115,7 @@ impl Work {
                     let range = plan_read(&lists, self.row).expect("this input has pieces");
                     self.loaded = None;
                     let text = (self.prepare)(pieces.read(range.clone())?);
-                    let mut memory = self.memory.new_empty();
+                    let memory = self.memory.new_empty();
                     memory.try_grow(text.get_buffer_memory_size())?;
                     self.loaded = Some(Arc::new(Loaded {
                         _memory: memory,
@@ -133,7 +133,7 @@ impl Work {
             }
             self.row += 1;
         }
-        let mut memory = self.memory.new_empty();
+        let memory = self.memory.new_empty();
         memory.try_grow(bytes)?;
         Ok(Job {
             _memory: memory,

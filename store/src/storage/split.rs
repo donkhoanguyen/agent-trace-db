@@ -136,6 +136,14 @@ mod tests {
             if length % 2 == 0 {
                 text.push(']');
             }
+            // Random delimiters often make a malformed list. Also test valid lists
+            // with the same random text quoted as one message.
+            if length % 3 == 0 {
+                text = format!(
+                    r#"[ "a" , {}, "b", 1 ]"#,
+                    serde_json::to_string(&text).unwrap()
+                );
+            }
             let pieces = split(&text);
             cuts += pieces.len() - 1;
             for piece in &pieces[1..] {
