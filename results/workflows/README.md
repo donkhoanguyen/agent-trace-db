@@ -1,12 +1,14 @@
 # Which repeated actions should we investigate?
 
-Start with repeated searches. In BrowseCompPlus, **679 searches in 140 sessions** sent the same arguments and got the same answer again. We saw no intervening change or unclear tool action. Check whether the agent could still see the first answer before trying to skip the second search.
+Start with repeated searches. In BrowseCompPlus, **679 searches in 140 sessions** sent the same arguments and got the same answer again. We saw no intervening change or unclear tool action. [Stage 3](../stage3/search-audit/README.md) found the full earlier answer in 621 of those prompts.
 
 ## How often did agents repeat a request?
 
 We checked [254,992 tool calls](coverage.tsv) across all 10,573 Exgentic sessions. A repeat means the same tool received the same recorded arguments earlier in that trace. Three identical calls count as two repeats. We compared hashes, which are short values computed from the recorded text.
 
-**27,160 calls (10.65%) repeated a request.** Only 3,574 (1.40% of all calls) met our rule for a possible saving.
+**Correction from Stage 3.** The original rules flagged 27,160 calls. Some search logs lost the query and stored `{}` instead. That made different searches look identical. The [search audit](../stage3/search-audit/reconcile.tsv) removed 2,136 false matches and added 3 missed repeats. Replacing just those BrowseCompPlus search counts gives **25,027 flags out of 254,992 calls (9.82%)**. We have not checked the remaining tools for this error. We do not know how many calls were unnecessary.
+
+The table below preserves the original counts so readers can reproduce Stage 1.5. The 2,136 false matches came from the first two rows. The original 679 repeated searches in the third row still matched.
 
 | What we observed | Calls |
 |---|---:|

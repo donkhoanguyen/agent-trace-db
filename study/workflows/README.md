@@ -2,7 +2,7 @@
 
 This study counts repeated tool calls in Exgentic. It also finds common tool sequences and compares session outcomes. It does not prove that a call was wasted or that a sequence helps.
 
-[The full Exgentic results](../../results/workflows/README.md) show 27,160 repeats. We also tested the rules on made-up traces.
+These scripts reproduce the original 27,160 flags. [Read the correction](../../results/workflows/README.md) before using that count. Missing search queries caused false matches. We also tested the rules on made-up traces.
 
 ## Run it
 
