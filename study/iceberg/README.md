@@ -38,7 +38,7 @@ python3 -m venv .local/pyiceberg
 
 ## Copy the full Exgentic tables
 
-Load [all Exgentic files](../../README.md#full-experiment) first. Keep the server running. Stop other imports. Keep 10 GB of disk space free.
+Load [all Exgentic files](../../docs/clickhouse-guide.md#load-the-full-data) first. Keep the server running. Stop other imports. Keep 10 GB of disk space free.
 
 ```sh
 mkdir -p .local/iceberg-results

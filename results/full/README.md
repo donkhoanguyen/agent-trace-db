@@ -66,7 +66,7 @@ For the final AgentLogs merges we reduced `merge_max_block_size` to 1,024 rows a
 
 ## Repeat the tests
 
-Start with the [full Exgentic import](../../README.md#full-experiment). Keep the server running. Use Python 3.11 or later. Leave room for temporary copies while ClickHouse combines files. On our machine, the last model table merge needed over 46 GiB free.
+Start with the [full Exgentic import](../../docs/clickhouse-guide.md#load-the-full-data). Keep the server running. Use Python 3.11 or later. Leave room for temporary copies while ClickHouse combines files. On our machine, the last model table merge needed over 46 GiB free.
 
 ```sh
 scripts/load-all-agentlogs

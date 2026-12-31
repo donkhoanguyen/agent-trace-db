@@ -53,11 +53,11 @@ We took the same 39,289 steps with 1.53 GB of input messages. We tried two ways 
 
 With ZSTD, grouping messages by run saved 32%. An agent often sends earlier messages again with its next request. A compressor may save space when those copies sit together. We didn't test that explanation directly.
 
-## What should we try next?
+## What we tried next
 
 Can we match 111 ms for large runs and 4.2 ms for a five-minute summary while using less than 3.88 GB?
 
-First we'll try two ClickHouse tables. One will hold the full steps grouped by run. The other will hold only the fields needed for time summaries. That way we store the long messages once. We'll use this design as a comparison for the planned [Rust database](../../README.md#the-three-stages).
+We tried two ClickHouse tables next. One holds the full steps grouped by run. The other holds only the fields needed for time summaries, so the long messages are stored once. [It worked](../split/README.md), and we used it as the design to beat.
 
 ## What the test leaves open
 
@@ -70,7 +70,7 @@ First we'll try two ClickHouse tables. One will hold the full steps grouped by r
 
 See the [summary](summary.tsv), [315 timed queries](measurements.tsv), [compression results](codecs.tsv) and [disk use](storage.tsv). We used ClickHouse 26.12.11.7. After one practice run, we timed each query three times per example. The last digit of `iteration` gives the repeat number. The other digits identify the example. We checked each answer against the others using a hash and stopped on any difference.
 
-Load [all Exgentic files](../../README.md#full-experiment). Leave the server running. The commands below rebuild the study tables and overwrite the local copies of the timing, compression and summary files.
+Load [all Exgentic files](../../docs/clickhouse-guide.md#load-the-full-data). Leave the server running. The commands below rebuild the study tables and overwrite the local copies of the timing, compression and summary files.
 
 ```sh
 scripts/load-agentlogs

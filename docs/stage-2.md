@@ -1,10 +1,10 @@
-# What we learned from building our own trace store
+# Building our own trace store
 
 > This page describes the first version. [Stage 2.1](stage-2.1.md) has the current program and results.
 
-**Our store is smaller than ClickHouse's own tables and opens small runs slightly faster. ClickHouse is faster for large runs, model and session summaries, and word searches.** We have not shown a reason to replace ClickHouse. We know which parts to improve next.
+**Our store is smaller than ClickHouse's own tables and opens small runs slightly faster. ClickHouse is faster for large runs, model and session summaries, and word searches.** This version gave us no reason to replace ClickHouse, but it showed us which parts to fix.
 
-[Stage 1](stage-1.md) asked what our own database could do better than a well-configured ClickHouse. In Stage 2 we built a first version in Rust and asked both programs the same questions. The [results](../results/stage2/README.md) list every time and limit.
+[Stage 1](stage-1.md) and [Stage 1.5](stage-1.5.md) found the best ClickHouse design for our questions. In Stage 2 we built a first version of our own database in Rust and asked both programs the same questions. The [results](../results/stage2/README.md) list every time and limit.
 
 ## What we built
 
@@ -27,7 +27,7 @@ When a query asks for an input, `tracestore` reads the pieces and joins them. Th
 
 **Saving messages once made the store 19% smaller.** To measure this, we built a second store with the same settings that keeps every input whole. It uses 446 MB. The shared store uses 363 MB.
 
-Do not credit the sharing for the whole gap to ClickHouse. ClickHouse's two tables use 1.31 GB, or 1.07 GB without the word index. The plain Iceberg copy of the same steps already uses 402 MB. Most of the gap comes from the file format and how it groups and compresses the data. We did not test which of these matters most.
+Sharing messages does not explain the whole gap to ClickHouse. ClickHouse's two tables use 1.31 GB, or 1.07 GB without the word index. The plain Iceberg copy of the same steps already uses 402 MB. Most of the gap comes from the file format and how it groups and compresses the data. We did not test which of these matters most.
 
 **Our store opened 8 of 15 runs faster.** It was 1.4 to 4 ms faster on those runs. Each answer was smaller than 0.7 MB. ClickHouse won on all 7 answers of 1.2 MB or more. For the largest answer, 271 MB, ClickHouse took 278 ms and our store took 1,222 ms.
 
@@ -57,7 +57,9 @@ We found this because the test compares the answers from every design before it 
 
 ## Try it
 
-First load the [full Exgentic data](../README.md#full-experiment). Then make the [Iceberg copy](../study/iceberg/README.md#copy-the-full-exgentic-tables). Building the store took about 75 seconds on our machine.
+To try the store with a small sample, follow the [main README](../README.md#try-150-sessions). The steps below use the full data.
+
+First load the [full Exgentic data](clickhouse-guide.md#load-the-full-data). Then make the [Iceberg copy](../study/iceberg/README.md#copy-the-full-exgentic-tables). Building the store took about 75 seconds on our machine.
 
 ```sh
 cargo build --release --locked -p tracestore
@@ -90,11 +92,6 @@ These limits matter:
 - The two programs send answers in different ways. Treat differences below one millisecond as equal.
 - We did not measure ClickHouse's memory. Do not compare it with the memory figures for `tracestore`.
 
-## What should we do next?
+## What came next
 
-1. Search the saved messages directly. Now the search rebuilds every input first.
-2. Send large answers faster.
-3. Try a word index. ClickHouse's index uses 249 MB, so count its size as well as its speed.
-4. Test new steps that arrive after the first build.
-
-We have not tested SmithDB.
+This version left four jobs: search the saved messages directly, send large answers faster, add a word index and accept new steps. [Stage 2.1](stage-2.1.md) did all four.

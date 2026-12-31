@@ -1,4 +1,4 @@
-# Finishing the trace store
+# Making the trace store fast and writable
 
 **Our store now accepts new data, searches with an index and opens runs faster than ClickHouse. ClickHouse is still the better general choice.** It is faster for totals, for common words and while new data arrives. It also used slightly less space on two of our three data sets.
 
@@ -94,4 +94,6 @@ $T http --listen 127.0.0.1:8080
 - Tests on Amazon S3, on more than one machine, over many hours and with a power cut.
 - All 75.6 million AgentLogs events.
 
-We chose the questions ourselves. We have not checked them with people who investigate agent runs. We think that matters more now than a few milliseconds. The next useful step is to use the traces to find [repeated work and good routines](../results/workflows/README.md), and then test whether that helps agents.
+We chose the questions ourselves. We have not checked them with people who investigate agent runs. We think that matters more now than a few milliseconds.
+
+Next: [using the traces to study repeated work](stage-3.md)

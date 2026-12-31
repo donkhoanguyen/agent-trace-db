@@ -27,7 +27,7 @@ Adding up totals by model took about the same time in both tables (23.3 and 22.6
 
 We used ClickHouse 26.12.11.7 with up to four threads on an Ubuntu 24.04 virtual machine. It had four Ampere A1 cores (ARM64), 24 GB of RAM and local ext4 storage. Both tables held 626,278 steps, 10,581 runs and 10,573 sessions. We used run `023ef16a03653a5a679e16c1765731c5`.
 
-Follow the [full import instructions](../../README.md#full-experiment). We first built the tables by running SQL directly. We added a name for the combined text column just before ClickHouse combined the files in the time table. The command-line tool now defines that name at the start. We also loaded the sample twice to check that the second import replaced the first.
+Follow the [full import instructions](../../docs/clickhouse-guide.md#load-the-full-data). We first built the tables by running SQL directly. We added a name for the combined text column just before ClickHouse combined the files in the time table. The command-line tool now defines that name at the start. We also loaded the sample twice to check that the second import replaced the first.
 
 ```sh
 target/debug/tracedb benchmark --runs 30 --scan > summary.tsv

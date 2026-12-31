@@ -32,7 +32,7 @@ The quartiles show the share of input bytes with a `same_run` shared start in ea
 
 ## Before you start
 
-Load the [full Exgentic data](../../README.md#full-experiment) and start the server. Use Python 3.11 or later. Wait until other experiments finish. Run these commands from the repository root in Bash.
+Load the [full Exgentic data](../../docs/clickhouse-guide.md#load-the-full-data) and start the server. Use Python 3.11 or later. Wait until other experiments finish. Run these commands from the repository root in Bash.
 
 The scripts read `tracedb.spans_trace`. They don't change it.
 

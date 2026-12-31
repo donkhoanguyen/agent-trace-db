@@ -6,7 +6,7 @@ These scripts reproduce the original 27,160 flags. [Read the correction](../../r
 
 ## Run it
 
-You need Python 3.11 or later and the [full Exgentic import](../../README.md#full-experiment). The server must be running. Run this from the project folder.
+You need Python 3.11 or later and the [full Exgentic import](../../docs/clickhouse-guide.md#load-the-full-data). The server must be running. Run this from the project folder.
 
 ```sh
 python3 -B study/workflows/test.py
