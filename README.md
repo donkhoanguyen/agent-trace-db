@@ -2,18 +2,9 @@
 
 # TraceDB
 
-**TL;DR: our store opens agent runs faster than ClickHouse. ClickHouse is still the better general choice.** We built a trace store in Rust and [tested it against ClickHouse](results/stage2.1/README.md) on all 626,278 Exgentic steps. Every answer matched.
+**TL;DR — [Stage 3](docs/stage-3.md) checked why agents repeat work.** In SWE-bench, [2.8% of tool calls](results/stage3/edit-audit/README.md) only inspected a file just edited. Some caught mistakes. In BrowseCompPlus, [1.9% of searches](results/stage3/search-audit/README.md) repeated a query with the full answer still in the recorded prompt. We’d test showing the saved changes first. [Neither study proves](results/stage3/validation/README.md) that skipping calls saves money or improves success.
 
-- **Opening a run:** our store was faster on all 15 test runs over a local TCP connection. The median was 8.0 ms, against 11.7 ms for ClickHouse.
-- **Word search:** a rare word takes about 7 ms in both. For a common word, ClickHouse took 12 ms and our store took 31 ms.
-- **Totals:** ClickHouse is faster. Model totals took 23 ms, against 38 ms for our store.
-- **Size:** our store uses 485 MB with its word index. ClickHouse uses 1.31 GB. On [two other data sets](results/stage2.1/proof/README.md#swe-agent-and-agentlogs), ClickHouse was 3% to 5% smaller than our store.
-- **New data:** our store can [add steps while queries run](results/stage2.1/writes/README.md). ClickHouse answers faster during those writes.
-- **Agent habits:** we [accounted for differences between tasks](results/stage3/validation/README.md). In BrowseCompPlus, runs with repeated calls that gave the same result had a 14 percentage point lower success rate. One model accounted for 137 of those 156 runs. Reading again after an edit had no clear link to fixing SWE-bench bugs. Neither result shows cause. Both need a paired test.
-- **Agents checking edits:** in SWE-bench, showing the changed lines after an edit [might replace up to 2.8% of tool calls](results/stage3/edit-audit/README.md). We counted past calls. We still need to test it on new tasks.
-- **Repeated searches:** in BrowseCompPlus, agents could [still see the full earlier answer](results/stage3/search-audit/README.md) in 621 of 679 repeats. Gemini 3 Pro made 674 of them. Pointing back to that answer could act on at most 1.9% of searches. We counted past calls. We still need to test it on new tasks.
-
-We used one machine and a local imitation of S3. We still need to test Amazon S3, long loads and power cuts. Next, we want to test these agent changes on new tasks, with and without each change. [Read the Stage 2.1 write-up](docs/stage-2.1.md).
+[Our Rust store opened all 15 test runs faster than ClickHouse](results/stage2.1/README.md) on local Exgentic data. ClickHouse won on common words and summaries. Real S3 and long-running tests remain open.
 
 ## What can you do with TraceDB?
 
@@ -25,7 +16,9 @@ We call the record of a run a **trace**. Each recorded step, such as a model cal
 
 1. **Test ClickHouse (done).** We loaded three public data sets and tried different ways to store the same steps. We measured query time and disk use. The [first test](results/exgentic/README.md) looked at one run. The [second test](results/study/README.md) included runs with up to 1,214 steps. The [third test](results/swe/README.md) checked whether the speed gain held for coding agents. The [full test](results/full/README.md) used all 526 source files and checked where ClickHouse stored every run.
 2. **Build a trace database in Rust (done).** Our store uses Apache DataFusion, a library that runs SQL. [Stage 2](docs/stage-2.md) explains the design and the [first results](results/stage2/README.md). [Stage 2.1](docs/stage-2.1.md) added new data, a word index, S3 and several users. Its [results](results/stage2.1/README.md) show where each program wins.
-3. **Compare with SmithDB (optional).** If we can get access and run the same tests at a reasonable cost, publish the results alongside the other two. List any differences in hardware or test conditions.
+3. **Investigate repeated work (analysis complete).** [Stage 3](docs/stage-3.md) checked what agents saw when they repeated searches and reread files. The next test would compare new tasks with and without an edit preview.
+
+A comparison with SmithDB remains optional. We have not tested it.
 
 ## Earlier results
 
@@ -33,7 +26,8 @@ We call the record of a run a **trace**. Each recorded step, such as a model cal
 - [Iceberg files](results/iceberg/README.md) used 404 MB. ClickHouse's own table used about 1.05 GB before its word index. ClickHouse opened a full run in 16.2 ms from Iceberg and 10.3 ms from its own table.
 - [A small second table for summaries](results/split/README.md) cut ClickHouse's total storage from 3.88 GB to 1.31 GB.
 - [Repeated messages](results/context/README.md): saving each one once per run cut the compressed inputs from 852 MB to 155 MB.
-- [Repeated tool calls](results/workflows/README.md): 27,160 of 254,992 calls repeated a request. Only 3,574 returned the same result from a read or check with no apparent change in between. We still need to test whether skipping any of them helps.
+- [Repeated tool calls](results/workflows/README.md) include retries and checks after edits. [Recovering missing queries](results/stage3/search-audit/reconcile.tsv) removed 2,136 false matches and added three missed repeats.
+- [Stage 2.1](docs/stage-2.1.md) measured a median of 8.0 ms to open a run over local TCP, against 11.7 ms for ClickHouse. Our indexed store used 485 MB against 1.31 GB. [ClickHouse used less space on two other data sets](results/stage2.1/proof/README.md#swe-agent-and-agentlogs).
 
 ## Try 150 sessions
 

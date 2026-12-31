@@ -6,7 +6,7 @@ Start with repeated searches. In BrowseCompPlus, **679 searches in 140 sessions*
 
 We checked [254,992 tool calls](coverage.tsv) across all 10,573 Exgentic sessions. A repeat means the same tool received the same recorded arguments earlier in that trace. Three identical calls count as two repeats. We compared hashes, which are short values computed from the recorded text.
 
-**Correction from Stage 3.** The original rules flagged 27,160 calls. Some search logs lost the query and stored `{}` instead. That made different searches look identical. The [search audit](../stage3/search-audit/reconcile.tsv) removed 2,136 false matches and added 3 missed repeats. Replacing just those BrowseCompPlus search counts gives **25,027 flags out of 254,992 calls (9.82%)**. We have not checked the remaining tools for this error. We do not know how many calls were unnecessary.
+**Correction from Stage 3.** The original rules flagged 27,160 calls. Some search logs lost the query and stored `{}` instead. That made different searches look identical. The [search audit](../stage3/search-audit/reconcile.tsv) removed 2,136 false matches and added 3 missed repeats. Replacing just those BrowseCompPlus search counts gives **25,027 flags out of 254,992 calls (9.81%)**. We have not checked the remaining tools for this error. We do not know how many calls were unnecessary.
 
 The table below preserves the original counts so readers can reproduce Stage 1.5. The 2,136 false matches came from the first two rows. The original 679 repeated searches in the third row still matched.
 
