@@ -1,0 +1,3 @@
+call	number	steps	parts	after_retry
+renameat	3	505278	6	2
+renameat	4	505278	6	2
