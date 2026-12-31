@@ -102,6 +102,8 @@ def main():
                                           f'{found.ms:.3f}', found.size])
             sys.stdout.flush()
             print(data, question, 'done', file=sys.stderr, flush=True)
+        native.close()
+        ours.close()
 
 
 if __name__ == '__main__':

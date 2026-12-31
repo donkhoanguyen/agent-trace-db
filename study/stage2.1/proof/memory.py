@@ -74,6 +74,7 @@ def main():
                                 WHERE type='QueryFinish' AND log_comment='{tag}'""").strip()
                             if not int(largest):
                                 raise ValueError('No query memory in the log')
+                        engine.close()
                         peaks.writerow([size, name, design, before, peak, largest])
                 sys.stdout.flush()
                 f.flush()

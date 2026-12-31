@@ -61,6 +61,9 @@ def main():
                                               found.size, *numbers(used)])
                     sys.stdout.flush()
                     print(wait, name, 'done', file=sys.stderr, flush=True)
+                native.close()
+                store.close()
+                shared.close()
 
 
 def numbers(used):
