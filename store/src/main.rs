@@ -4,32 +4,38 @@ use datafusion::common::ScalarValue;
 use datafusion::prelude::SessionContext;
 use futures::StreamExt;
 use std::io::{BufWriter, Write};
-use std::path::PathBuf;
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
 
+use tracestore::storage::{self, Layout};
 use tracestore::write::{self, Source};
-use tracestore::{serve::serve, snapshot::Snapshot, storage, tables, tsv};
+use tracestore::{files, http, remote::Place, serve::serve, snapshot::Snapshot, tables, tsv};
 
 /// Store repeated conversation messages once per run and query them with DataFusion.
 #[derive(Parser)]
 #[command(version)]
 struct Cli {
-    /// Folder that holds the store.
+    /// Folder that holds the store, or s3://bucket/prefix.
     #[arg(long, global = true, default_value = ".local/store")]
-    store: PathBuf,
+    store: String,
     #[command(subcommand)]
     command: Action,
 }
 
 #[derive(Subcommand)]
 enum Action {
-    /// Copy one Iceberg snapshot into a new store.
+    /// Copy one Iceberg snapshot or sorted Parquet files into a new store.
     Build {
-        /// The snapshot's metadata.json file. Steps must be sorted by run.
+        /// The snapshot's metadata.json file, a Parquet file, or a folder of them.
+        /// Steps must be sorted by run.
         #[arg(long)]
         from: PathBuf,
         /// Keep every input whole. Use this copy to measure what sharing messages saves.
         #[arg(long)]
         whole_inputs: bool,
+        /// A JSON file that names the run, order, message and summary columns.
+        #[arg(long)]
+        layout: Option<PathBuf>,
     },
     /// Add new steps as one more part. They can come in any order.
     Append {
@@ -52,6 +58,9 @@ enum Action {
         /// or all Parquet files that the store came from.
         #[arg(long, num_args = 1..)]
         from: Vec<PathBuf>,
+        /// The Parquet files are in run order. Compare them without reading all into memory.
+        #[arg(long)]
+        sorted: bool,
     },
     /// Print one run in time order.
     Trace {
@@ -87,13 +96,30 @@ enum Action {
         #[arg(long)]
         iceberg: Option<PathBuf>,
     },
+    /// Answer JSON requests over HTTP, for several clients at once.
+    Http {
+        #[arg(long, default_value = "127.0.0.1:19092")]
+        listen: SocketAddr,
+        /// Queries that run at the same time. Others wait.
+        #[arg(long, default_value_t = 4)]
+        queries: usize,
+        /// Queries that may wait. The server refuses more.
+        #[arg(long, default_value_t = 1024)]
+        waiting: usize,
+        /// Megabytes that sorting, grouping and rebuilding may use together.
+        #[arg(long, default_value_t = 4096)]
+        memory_mb: usize,
+        /// Another store, with table names that start with `control_`.
+        #[arg(long)]
+        control: Option<String>,
+    },
     /// Answer JSON requests from stdin. The speed test uses this.
     Serve {
         #[arg(long)]
         iceberg: Option<PathBuf>,
         /// Another store, with table names that start with `control_`.
         #[arg(long)]
-        control: Option<PathBuf>,
+        control: Option<String>,
     },
 }
 
@@ -125,18 +151,45 @@ async fn show(ctx: &SessionContext, sql: &str, params: &[(&str, ScalarValue)]) -
     Ok(out.flush()?)
 }
 
+/// Iceberg names a snapshot with a metadata.json file. Other sources are Parquet.
+fn is_iceberg(path: &Path) -> bool {
+    path.extension().is_some_and(|end| end == "json")
+}
+
+/// Only a local store can change.
+fn local(store: &str) -> Result<&Path> {
+    ensure!(
+        !store.contains("://"),
+        "A store on S3 is read-only. Change a local copy, then upload it"
+    );
+    Ok(Path::new(store))
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
-    if let Action::Build { from, whole_inputs } = &cli.command {
-        let snapshot = Snapshot::open(from).await?;
-        let manifest = storage::Manifest {
+    if let Action::Build {
+        from,
+        whole_inputs,
+        layout,
+    } = &cli.command
+    {
+        let out = local(&cli.store)?;
+        let mut manifest = storage::Manifest {
             source: from.canonicalize()?.display().to_string(),
-            snapshot: snapshot.id,
             shared_messages: !whole_inputs,
             ..Default::default()
         };
-        let done = storage::build(snapshot.rows().await?, &cli.store, manifest).await?;
+        if let Some(path) = layout {
+            manifest.layout = serde_json::from_slice(&std::fs::read(path)?)?;
+        }
+        let done = if is_iceberg(from) {
+            let snapshot = Snapshot::open(from).await?;
+            manifest.snapshot = snapshot.id;
+            storage::build(snapshot.rows().await?, out, manifest).await?
+        } else {
+            storage::build(files::rows(files::list(from)?), out, manifest).await?
+        };
         println!("{}", serde_json::to_string_pretty(&done)?);
         return Ok(());
     }
@@ -146,18 +199,19 @@ async fn main() -> Result<()> {
             from,
             no_auto_merge,
         } => {
+            let store = local(&cli.store)?;
             let source = Source::open(from).await?;
             let done = if *no_auto_merge {
-                write::append_only(&cli.store, &source).await?
+                write::append_only(store, &source).await?
             } else {
-                write::append(&cli.store, &source).await?
+                write::append(store, &source).await?
             };
             println!("{}", serde_json::to_string(&done)?);
             return Ok(());
         }
         Action::Compact { below } => {
             let below = below.map(|megabytes| megabytes * 1_000_000);
-            let done = write::compact(&cli.store, below).await?;
+            let done = write::compact(local(&cli.store)?, below).await?;
             println!("{}", serde_json::to_string(&done)?);
             return Ok(());
         }
@@ -170,22 +224,47 @@ async fn main() -> Result<()> {
             tables::add_iceberg(&ctx, path).await?;
         }
         if let Some(path) = control {
-            tables::add_store(&ctx, path, "control_").await?;
+            tables::add_place(&ctx, &Place::open(path)?, "control_").await?;
         }
-        let mut store = tables::Live::open(ctx, &cli.store).await?;
+        let mut store = tables::Live::open(ctx, Place::open(&cli.store)?).await?;
         let input = std::io::stdin().lock();
         return serve(&mut store, input, std::io::stdout().lock()).await;
     }
 
+    if let Action::Http {
+        listen,
+        queries,
+        waiting,
+        memory_mb,
+        control,
+    } = &cli.command
+    {
+        ensure!(*memory_mb > 0, "The memory limit must be positive");
+        let bytes = memory_mb
+            .checked_mul(1 << 20)
+            .ok_or_else(|| anyhow::anyhow!("The memory limit is too large"))?;
+        let ctx = tables::limited_session(bytes)?;
+        if let Some(path) = control {
+            tables::add_place(&ctx, &Place::open(path)?, "control_").await?;
+        }
+        let store = tables::Live::open(ctx, Place::open(&cli.store)?).await?;
+        let limits = http::Limits {
+            queries: *queries,
+            waiting: *waiting,
+        };
+        return http::listen(store, *listen, limits).await;
+    }
+
     let ctx = tables::session();
-    let list = tables::add_store(&ctx, &cli.store, "").await?;
+    let list = tables::add_place(&ctx, &Place::open(&cli.store)?, "").await?;
     let sql = |text: &str| text.replace("{table}", "spans");
     match cli.command {
         Action::Build { .. }
         | Action::Append { .. }
         | Action::Compact { .. }
+        | Action::Http { .. }
         | Action::Serve { .. } => unreachable!("handled above"),
-        Action::Verify { from } => {
+        Action::Verify { from, sorted } => {
             let rows = tables::check(&ctx, &list).await?;
             println!("All {rows} steps agree with the totals and the summary.");
             if from.is_empty() {
@@ -197,7 +276,13 @@ async fn main() -> Result<()> {
                     let snapshot = Snapshot::open(path).await?;
                     tables::verify(&ctx, snapshot.rows().await?).await?
                 }
-                paths => write::verify(&ctx, &cli.store, &list, paths).await?,
+                paths if sorted || list.parts[0].manifest.layout != Layout::default() => {
+                    let paths = paths.iter().map(|path| files::list(path));
+                    let paths = paths.collect::<Result<Vec<_>>>()?.concat();
+                    let layout = &list.parts[0].manifest.layout;
+                    tables::verify_rows(&ctx, layout, files::rows(paths)).await?
+                }
+                paths => write::verify(&ctx, local(&cli.store)?, &list, paths).await?,
             };
             ensure!(
                 compared == rows,

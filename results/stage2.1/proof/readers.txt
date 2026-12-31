@@ -1,0 +1,24 @@
+4 stats [547.2, 501.2] {'bytes': 7518318, 'gets': 78, 'heads': 0, 'lists': 0, 'writes': 0}
+4 sessions [277.0, 258.8] {'bytes': 14033192, 'gets': 39, 'heads': 0, 'lists': 0, 'writes': 0}
+4 trace [51.0, 50.3] {'bytes': 405880, 'gets': 2, 'heads': 0, 'lists': 0, 'writes': 0}
+4 full [88.4, 80.0] {'bytes': 2584787, 'gets': 4, 'heads': 0, 'lists': 0, 'writes': 0}
+4 rare [4825.9, 4847.6] {'bytes': 366100199, 'gets': 261, 'heads': 0, 'lists': 0, 'writes': 0}
+4 peak MiB 749
+16 stats [178.2, 180.6] {'bytes': 7518318, 'gets': 78, 'heads': 0, 'lists': 0, 'writes': 0}
+16 sessions [100.5, 104.3] {'bytes': 14033192, 'gets': 39, 'heads': 0, 'lists': 0, 'writes': 0}
+16 trace [53.3, 54.1] {'bytes': 405880, 'gets': 2, 'heads': 0, 'lists': 0, 'writes': 0}
+16 full [80.8, 80.1] {'bytes': 2584787, 'gets': 4, 'heads': 0, 'lists': 0, 'writes': 0}
+16 rare [3527.9, 3557.1] {'bytes': 366100199, 'gets': 261, 'heads': 0, 'lists': 0, 'writes': 0}
+16 peak MiB 1880
+32 stats [152.1, 145.2] {'bytes': 7518318, 'gets': 78, 'heads': 0, 'lists': 0, 'writes': 0}
+32 sessions [95.5, 95.3] {'bytes': 14033192, 'gets': 39, 'heads': 0, 'lists': 0, 'writes': 0}
+32 trace [53.0, 53.5] {'bytes': 405880, 'gets': 2, 'heads': 0, 'lists': 0, 'writes': 0}
+32 full [82.9, 83.1] {'bytes': 2584787, 'gets': 4, 'heads': 0, 'lists': 0, 'writes': 0}
+32 rare [3569.6, 3419.9] {'bytes': 366100199, 'gets': 261, 'heads': 0, 'lists': 0, 'writes': 0}
+32 peak MiB 2867
+64 stats [110.2, 113.7] {'bytes': 7518318, 'gets': 78, 'heads': 0, 'lists': 0, 'writes': 0}
+64 sessions [84.6, 84.7] {'bytes': 14033192, 'gets': 39, 'heads': 0, 'lists': 0, 'writes': 0}
+64 trace [58.1, 58.2] {'bytes': 405880, 'gets': 2, 'heads': 0, 'lists': 0, 'writes': 0}
+64 full [86.0, 86.3] {'bytes': 2584787, 'gets': 4, 'heads': 0, 'lists': 0, 'writes': 0}
+64 rare [3588.4, 3510.9] {'bytes': 366100199, 'gets': 261, 'heads': 0, 'lists': 0, 'writes': 0}
+64 peak MiB 3263

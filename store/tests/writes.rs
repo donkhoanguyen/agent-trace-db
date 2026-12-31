@@ -15,6 +15,7 @@ use std::process::Command;
 use std::sync::Arc;
 use std::time::Duration;
 use tempfile::tempdir;
+use tracestore::remote::Place;
 use tracestore::storage::parts::{LIST, PartList};
 use tracestore::storage::{INPUT, Manifest};
 use tracestore::tables::{Live, add_store, check, compare, session};
@@ -198,7 +199,7 @@ async fn an_open_reader_keeps_its_files_and_its_answers() -> Result<()> {
     let folder = tempdir()?;
     let out = folder.path().join("store");
     store(steps(2, 50, 20), &out, true).await?;
-    let mut live = Live::open(session(), &out).await?;
+    let mut live = Live::open(session(), Place::Local(out.clone())).await?;
     let first = live.latest().await?;
     add(&out, &pick(100..200)).await?;
     let second = live.latest().await?;
@@ -249,7 +250,7 @@ async fn writers_and_merges_at_the_same_time_lose_nothing() -> Result<()> {
         }
     }
     // A reader sees whole batches only, and never fewer than before.
-    let mut live = Live::open(session(), &out).await?;
+    let mut live = Live::open(session(), Place::Local(out.clone())).await?;
     let mut last = 0;
     while tasks.iter().any(|task| !task.is_finished()) {
         let ctx = live.latest().await?;

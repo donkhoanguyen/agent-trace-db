@@ -68,6 +68,11 @@ impl PartList {
             list.parts.iter().all(|part| shared(part) == shared(first)),
             "Some parts share messages and some do not"
         );
+        let layout = |part: &Part| part.manifest.layout.clone();
+        ensure!(
+            list.parts.iter().all(|part| layout(part) == layout(first)),
+            "The parts have different layouts"
+        );
         Ok(list)
     }
 
