@@ -1,5 +1,5 @@
 {
-  "started": "2026-12-31T01:11:59Z",
+  "started": "2026-12-31T03:41:31Z",
   "machine": {
     "system": "Linux",
     "kernel": "7.0.0-1013-oracle",
@@ -7,12 +7,12 @@
     "cores": 4,
     "memory": "24548036 kB"
   },
-  "commit": "291f992cf0cdfd98237c3e3de7ee5e9c98f34ee6",
+  "commit": "9cec4c91fd357da1e389ecdf53694b4ef71d0ec7",
   "uncommitted_changes": false,
   "load_before": [
-    2.86376953125,
-    2.85888671875,
-    3.169921875
+    2.138671875,
+    2.51611328125,
+    2.81396484375
   ],
   "snapshot": 676963377427671072,
   "clickhouse": "26.12.11.7",
@@ -53,11 +53,11 @@
     "stage21_speed_new_indexed/summary.parquet": "57f9cd809ee00b6377f330658813844e5e5075958d556cf4f3f48643ecf51cff",
     "stage21_speed_new_indexed/words.parquet": "d825da1ac5fefcb9dbf36dfafcd7f1700dd08716170e74ed1b754eec5edf5d56"
   },
-  "tracestore_sha256": "694325de940261e3818ee722358aa3d08b0327a8d12fdffc8258c97d1c2eb215",
-  "tracestore_peak_memory_bytes": 305033216,
+  "tracestore_sha256": "5f9f31af20c5741221a07615c2b33cd77233c51b923b59c00416b7d28842a14b",
+  "tracestore_peak_memory_bytes": 235114496,
   "load_after": [
-    3.3837890625,
-    2.97998046875,
-    3.1953125
+    3.20068359375,
+    2.72265625,
+    2.86767578125
   ]
 }
