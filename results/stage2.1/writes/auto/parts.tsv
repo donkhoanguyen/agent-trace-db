@@ -1,0 +1,1501 @@
+later_parts	clickhouse_parts	question	item	program	repeat	ms	bytes
+0	2	trace	0	tracestore	1	6.3028	2365
+0	2	trace	0	clickhouse	1	5.9200	2365
+0	2	trace	0	tracestore	2	6.4345	2365
+0	2	trace	0	clickhouse	2	5.3615	2365
+0	2	trace	0	tracestore	3	5.6328	2365
+0	2	trace	0	clickhouse	3	5.5455	2365
+0	2	trace	0	tracestore	4	5.3542	2365
+0	2	trace	0	clickhouse	4	5.3213	2365
+0	2	trace	0	tracestore	5	6.1732	2365
+0	2	trace	0	clickhouse	5	5.2556	2365
+0	2	trace	1	tracestore	1	5.9754	4593
+0	2	trace	1	clickhouse	1	4.9321	4593
+0	2	trace	1	tracestore	2	5.4342	4593
+0	2	trace	1	clickhouse	2	4.9854	4593
+0	2	trace	1	tracestore	3	5.6740	4593
+0	2	trace	1	clickhouse	3	5.0864	4593
+0	2	trace	1	tracestore	4	5.2411	4593
+0	2	trace	1	clickhouse	4	4.9506	4593
+0	2	trace	1	tracestore	5	5.4955	4593
+0	2	trace	1	clickhouse	5	5.0008	4593
+0	2	trace	2	tracestore	1	5.3451	10517
+0	2	trace	2	clickhouse	1	5.1960	10517
+0	2	trace	2	tracestore	2	5.7132	10517
+0	2	trace	2	clickhouse	2	5.3326	10517
+0	2	trace	2	tracestore	3	5.3347	10517
+0	2	trace	2	clickhouse	3	5.1152	10517
+0	2	trace	2	tracestore	4	5.0581	10517
+0	2	trace	2	clickhouse	4	5.3164	10517
+0	2	trace	2	tracestore	5	5.3586	10517
+0	2	trace	2	clickhouse	5	5.1231	10517
+0	2	trace	3	tracestore	1	4.0590	0
+0	2	trace	3	clickhouse	1	3.7159	0
+0	2	trace	3	tracestore	2	4.0531	0
+0	2	trace	3	clickhouse	2	3.8173	0
+0	2	trace	3	tracestore	3	4.0204	0
+0	2	trace	3	clickhouse	3	4.0018	0
+0	2	trace	3	tracestore	4	3.9427	0
+0	2	trace	3	clickhouse	4	3.9162	0
+0	2	trace	3	tracestore	5	3.9082	0
+0	2	trace	3	clickhouse	5	3.7882	0
+0	2	trace	4	tracestore	1	3.9609	0
+0	2	trace	4	clickhouse	1	4.0691	0
+0	2	trace	4	tracestore	2	3.9960	0
+0	2	trace	4	clickhouse	2	3.8084	0
+0	2	trace	4	tracestore	3	3.9820	0
+0	2	trace	4	clickhouse	3	3.6996	0
+0	2	trace	4	tracestore	4	4.0705	0
+0	2	trace	4	clickhouse	4	3.7898	0
+0	2	trace	4	tracestore	5	4.1344	0
+0	2	trace	4	clickhouse	5	3.7206	0
+0	2	trace	5	tracestore	1	4.0396	0
+0	2	trace	5	clickhouse	1	3.7538	0
+0	2	trace	5	tracestore	2	3.7720	0
+0	2	trace	5	clickhouse	2	3.9427	0
+0	2	trace	5	tracestore	3	3.8965	0
+0	2	trace	5	clickhouse	3	3.9878	0
+0	2	trace	5	tracestore	4	4.0885	0
+0	2	trace	5	clickhouse	4	3.7101	0
+0	2	trace	5	tracestore	5	3.7056	0
+0	2	trace	5	clickhouse	5	3.8102	0
+0	2	full	0	tracestore	1	10.1734	372364
+0	2	full	0	clickhouse	1	12.1572	372364
+0	2	full	0	tracestore	2	10.1069	372364
+0	2	full	0	clickhouse	2	10.3923	372364
+0	2	full	0	tracestore	3	9.0848	372364
+0	2	full	0	clickhouse	3	10.1939	372364
+0	2	full	0	tracestore	4	9.3180	372364
+0	2	full	0	clickhouse	4	9.8066	372364
+0	2	full	0	tracestore	5	9.6801	372364
+0	2	full	0	clickhouse	5	10.3613	372364
+0	2	full	1	tracestore	1	7.8703	94891
+0	2	full	1	clickhouse	1	14.6605	94891
+0	2	full	1	tracestore	2	8.2068	94891
+0	2	full	1	clickhouse	2	10.3527	94891
+0	2	full	1	tracestore	3	7.5978	94891
+0	2	full	1	clickhouse	3	10.1111	94891
+0	2	full	1	tracestore	4	7.9324	94891
+0	2	full	1	clickhouse	4	10.1044	94891
+0	2	full	1	tracestore	5	7.5496	94891
+0	2	full	1	clickhouse	5	10.1173	94891
+0	2	full	2	tracestore	1	11.9268	1266472
+0	2	full	2	clickhouse	1	13.5095	1266472
+0	2	full	2	tracestore	2	12.0138	1266472
+0	2	full	2	clickhouse	2	14.6000	1266472
+0	2	full	2	tracestore	3	11.1932	1266472
+0	2	full	2	clickhouse	3	13.4333	1266472
+0	2	full	2	tracestore	4	11.4026	1266472
+0	2	full	2	clickhouse	4	13.4306	1266472
+0	2	full	2	tracestore	5	11.4775	1266472
+0	2	full	2	clickhouse	5	14.2878	1266472
+0	2	full	3	tracestore	1	3.7265	0
+0	2	full	3	clickhouse	1	4.4883	0
+0	2	full	3	tracestore	2	3.7837	0
+0	2	full	3	clickhouse	2	4.6923	0
+0	2	full	3	tracestore	3	3.5875	0
+0	2	full	3	clickhouse	3	5.1870	0
+0	2	full	3	tracestore	4	4.2665	0
+0	2	full	3	clickhouse	4	4.8596	0
+0	2	full	3	tracestore	5	4.4204	0
+0	2	full	3	clickhouse	5	4.7009	0
+0	2	full	4	tracestore	1	3.9658	0
+0	2	full	4	clickhouse	1	4.7056	0
+0	2	full	4	tracestore	2	3.9169	0
+0	2	full	4	clickhouse	2	4.7951	0
+0	2	full	4	tracestore	3	3.8228	0
+0	2	full	4	clickhouse	3	4.8592	0
+0	2	full	4	tracestore	4	4.0511	0
+0	2	full	4	clickhouse	4	4.7015	0
+0	2	full	4	tracestore	5	3.9088	0
+0	2	full	4	clickhouse	5	4.7159	0
+0	2	full	5	tracestore	1	3.8738	0
+0	2	full	5	clickhouse	1	4.9569	0
+0	2	full	5	tracestore	2	4.1723	0
+0	2	full	5	clickhouse	2	4.7460	0
+0	2	full	5	tracestore	3	4.2162	0
+0	2	full	5	clickhouse	3	4.6479	0
+0	2	full	5	tracestore	4	3.7588	0
+0	2	full	5	clickhouse	4	4.6965	0
+0	2	full	5	tracestore	5	3.7839	0
+0	2	full	5	clickhouse	5	4.7279	0
+0	2	window	0	tracestore	1	5.3260	65
+0	2	window	0	clickhouse	1	4.9123	65
+0	2	window	0	tracestore	2	5.8033	65
+0	2	window	0	clickhouse	2	5.0240	65
+0	2	window	0	tracestore	3	5.1750	65
+0	2	window	0	clickhouse	3	5.6408	65
+0	2	window	0	tracestore	4	4.9265	65
+0	2	window	0	clickhouse	4	4.9663	65
+0	2	window	0	tracestore	5	5.6703	65
+0	2	window	0	clickhouse	5	5.1841	65
+0	2	stats	0	tracestore	1	34.2478	495
+0	2	stats	0	clickhouse	1	19.8416	495
+0	2	stats	0	tracestore	2	32.9645	495
+0	2	stats	0	clickhouse	2	20.5399	495
+0	2	stats	0	tracestore	3	30.2765	495
+0	2	stats	0	clickhouse	3	19.7841	495
+0	2	stats	0	tracestore	4	29.1951	495
+0	2	stats	0	clickhouse	4	19.7829	495
+0	2	stats	0	tracestore	5	32.8490	495
+0	2	stats	0	clickhouse	5	27.4733	495
+0	2	sessions	0	tracestore	1	20.5440	1151
+0	2	sessions	0	clickhouse	1	14.7432	1151
+0	2	sessions	0	tracestore	2	17.8022	1151
+0	2	sessions	0	clickhouse	2	18.4439	1151
+0	2	sessions	0	tracestore	3	22.0261	1151
+0	2	sessions	0	clickhouse	3	13.3428	1151
+0	2	sessions	0	tracestore	4	22.8113	1151
+0	2	sessions	0	clickhouse	4	15.9223	1151
+0	2	sessions	0	tracestore	5	19.5269	1151
+0	2	sessions	0	clickhouse	5	13.6147	1151
+1	4	trace	0	tracestore	1	5.5118	2365
+1	4	trace	0	clickhouse	1	5.7599	2365
+1	4	trace	0	tracestore	2	5.2213	2365
+1	4	trace	0	clickhouse	2	5.2643	2365
+1	4	trace	0	tracestore	3	5.2937	2365
+1	4	trace	0	clickhouse	3	5.3011	2365
+1	4	trace	0	tracestore	4	5.5258	2365
+1	4	trace	0	clickhouse	4	5.5137	2365
+1	4	trace	0	tracestore	5	5.4613	2365
+1	4	trace	0	clickhouse	5	5.3065	2365
+1	4	trace	1	tracestore	1	5.1962	4593
+1	4	trace	1	clickhouse	1	5.4617	4593
+1	4	trace	1	tracestore	2	5.3289	4593
+1	4	trace	1	clickhouse	2	5.4557	4593
+1	4	trace	1	tracestore	3	5.3677	4593
+1	4	trace	1	clickhouse	3	5.4248	4593
+1	4	trace	1	tracestore	4	5.1050	4593
+1	4	trace	1	clickhouse	4	5.0392	4593
+1	4	trace	1	tracestore	5	5.3153	4593
+1	4	trace	1	clickhouse	5	5.3012	4593
+1	4	trace	2	tracestore	1	5.4349	10517
+1	4	trace	2	clickhouse	1	5.4166	10517
+1	4	trace	2	tracestore	2	5.3209	10517
+1	4	trace	2	clickhouse	2	5.1813	10517
+1	4	trace	2	tracestore	3	5.4436	10517
+1	4	trace	2	clickhouse	3	5.3054	10517
+1	4	trace	2	tracestore	4	5.5165	10517
+1	4	trace	2	clickhouse	4	5.4445	10517
+1	4	trace	2	tracestore	5	5.2589	10517
+1	4	trace	2	clickhouse	5	5.2722	10517
+1	4	trace	3	tracestore	1	4.3454	0
+1	4	trace	3	clickhouse	1	3.7772	0
+1	4	trace	3	tracestore	2	3.9896	0
+1	4	trace	3	clickhouse	2	4.0502	0
+1	4	trace	3	tracestore	3	4.2455	0
+1	4	trace	3	clickhouse	3	4.0416	0
+1	4	trace	3	tracestore	4	4.5363	0
+1	4	trace	3	clickhouse	4	4.2915	0
+1	4	trace	3	tracestore	5	4.1956	0
+1	4	trace	3	clickhouse	5	4.1497	0
+1	4	trace	4	tracestore	1	4.0228	0
+1	4	trace	4	clickhouse	1	3.9932	0
+1	4	trace	4	tracestore	2	3.8474	0
+1	4	trace	4	clickhouse	2	3.9883	0
+1	4	trace	4	tracestore	3	3.8499	0
+1	4	trace	4	clickhouse	3	3.7893	0
+1	4	trace	4	tracestore	4	4.2236	0
+1	4	trace	4	clickhouse	4	4.1995	0
+1	4	trace	4	tracestore	5	4.3861	0
+1	4	trace	4	clickhouse	5	4.2298	0
+1	4	trace	5	tracestore	1	4.2993	0
+1	4	trace	5	clickhouse	1	4.1503	0
+1	4	trace	5	tracestore	2	4.2906	0
+1	4	trace	5	clickhouse	2	4.1169	0
+1	4	trace	5	tracestore	3	4.0585	0
+1	4	trace	5	clickhouse	3	4.1485	0
+1	4	trace	5	tracestore	4	4.1646	0
+1	4	trace	5	clickhouse	4	4.2391	0
+1	4	trace	5	tracestore	5	4.1275	0
+1	4	trace	5	clickhouse	5	4.2904	0
+1	4	full	0	tracestore	1	9.5555	372364
+1	4	full	0	clickhouse	1	11.6420	372364
+1	4	full	0	tracestore	2	9.2224	372364
+1	4	full	0	clickhouse	2	10.7176	372364
+1	4	full	0	tracestore	3	9.2697	372364
+1	4	full	0	clickhouse	3	11.6969	372364
+1	4	full	0	tracestore	4	9.5592	372364
+1	4	full	0	clickhouse	4	13.6173	372364
+1	4	full	0	tracestore	5	9.2242	372364
+1	4	full	0	clickhouse	5	12.0818	372364
+1	4	full	1	tracestore	1	8.4891	94891
+1	4	full	1	clickhouse	1	11.0552	94891
+1	4	full	1	tracestore	2	8.0885	94891
+1	4	full	1	clickhouse	2	11.4526	94891
+1	4	full	1	tracestore	3	8.0197	94891
+1	4	full	1	clickhouse	3	10.8217	94891
+1	4	full	1	tracestore	4	8.2784	94891
+1	4	full	1	clickhouse	4	10.7050	94891
+1	4	full	1	tracestore	5	8.4929	94891
+1	4	full	1	clickhouse	5	13.5167	94891
+1	4	full	2	tracestore	1	11.2379	1266472
+1	4	full	2	clickhouse	1	14.0915	1266472
+1	4	full	2	tracestore	2	11.4938	1266472
+1	4	full	2	clickhouse	2	13.8530	1266472
+1	4	full	2	tracestore	3	11.5832	1266472
+1	4	full	2	clickhouse	3	13.4252	1266472
+1	4	full	2	tracestore	4	11.1957	1266472
+1	4	full	2	clickhouse	4	13.1965	1266472
+1	4	full	2	tracestore	5	11.6609	1266472
+1	4	full	2	clickhouse	5	16.8323	1266472
+1	4	full	3	tracestore	1	4.8682	0
+1	4	full	3	clickhouse	1	5.2127	0
+1	4	full	3	tracestore	2	4.9317	0
+1	4	full	3	clickhouse	2	5.3566	0
+1	4	full	3	tracestore	3	4.8125	0
+1	4	full	3	clickhouse	3	5.4476	0
+1	4	full	3	tracestore	4	4.9598	0
+1	4	full	3	clickhouse	4	5.4279	0
+1	4	full	3	tracestore	5	4.7676	0
+1	4	full	3	clickhouse	5	5.2381	0
+1	4	full	4	tracestore	1	4.9689	0
+1	4	full	4	clickhouse	1	5.2712	0
+1	4	full	4	tracestore	2	5.1507	0
+1	4	full	4	clickhouse	2	5.4333	0
+1	4	full	4	tracestore	3	5.5564	0
+1	4	full	4	clickhouse	3	5.3990	0
+1	4	full	4	tracestore	4	4.9994	0
+1	4	full	4	clickhouse	4	5.3010	0
+1	4	full	4	tracestore	5	4.8830	0
+1	4	full	4	clickhouse	5	5.2327	0
+1	4	full	5	tracestore	1	4.9867	0
+1	4	full	5	clickhouse	1	5.0138	0
+1	4	full	5	tracestore	2	4.5660	0
+1	4	full	5	clickhouse	2	4.8473	0
+1	4	full	5	tracestore	3	4.8839	0
+1	4	full	5	clickhouse	3	4.9784	0
+1	4	full	5	tracestore	4	4.5374	0
+1	4	full	5	clickhouse	4	5.1241	0
+1	4	full	5	tracestore	5	4.6354	0
+1	4	full	5	clickhouse	5	5.2498	0
+1	4	window	0	tracestore	1	4.8833	65
+1	4	window	0	clickhouse	1	4.5123	65
+1	4	window	0	tracestore	2	5.1186	65
+1	4	window	0	clickhouse	2	4.7556	65
+1	4	window	0	tracestore	3	4.9352	65
+1	4	window	0	clickhouse	3	4.8897	65
+1	4	window	0	tracestore	4	5.0616	65
+1	4	window	0	clickhouse	4	4.7020	65
+1	4	window	0	tracestore	5	5.0963	65
+1	4	window	0	clickhouse	5	4.8217	65
+1	4	stats	0	tracestore	1	30.1470	495
+1	4	stats	0	clickhouse	1	21.8255	495
+1	4	stats	0	tracestore	2	32.4885	495
+1	4	stats	0	clickhouse	2	20.4363	495
+1	4	stats	0	tracestore	3	30.6390	495
+1	4	stats	0	clickhouse	3	25.2160	495
+1	4	stats	0	tracestore	4	30.3206	495
+1	4	stats	0	clickhouse	4	25.6657	495
+1	4	stats	0	tracestore	5	29.5233	495
+1	4	stats	0	clickhouse	5	21.4331	495
+1	4	sessions	0	tracestore	1	22.5458	1151
+1	4	sessions	0	clickhouse	1	17.3887	1151
+1	4	sessions	0	tracestore	2	23.3834	1151
+1	4	sessions	0	clickhouse	2	15.5932	1151
+1	4	sessions	0	tracestore	3	18.3426	1151
+1	4	sessions	0	clickhouse	3	17.2456	1151
+1	4	sessions	0	tracestore	4	20.1781	1151
+1	4	sessions	0	clickhouse	4	17.3874	1151
+1	4	sessions	0	tracestore	5	20.6605	1151
+1	4	sessions	0	clickhouse	5	17.0548	1151
+5	12	trace	0	tracestore	1	5.5520	2365
+5	12	trace	0	clickhouse	1	6.0795	2365
+5	12	trace	0	tracestore	2	5.5801	2365
+5	12	trace	0	clickhouse	2	5.9175	2365
+5	12	trace	0	tracestore	3	5.4373	2365
+5	12	trace	0	clickhouse	3	6.0008	2365
+5	12	trace	0	tracestore	4	5.3659	2365
+5	12	trace	0	clickhouse	4	6.0074	2365
+5	12	trace	0	tracestore	5	5.2489	2365
+5	12	trace	0	clickhouse	5	5.9221	2365
+5	12	trace	1	tracestore	1	5.6961	4593
+5	12	trace	1	clickhouse	1	6.0261	4593
+5	12	trace	1	tracestore	2	5.6149	4593
+5	12	trace	1	clickhouse	2	5.8147	4593
+5	12	trace	1	tracestore	3	5.3858	4593
+5	12	trace	1	clickhouse	3	6.2452	4593
+5	12	trace	1	tracestore	4	5.3036	4593
+5	12	trace	1	clickhouse	4	5.7947	4593
+5	12	trace	1	tracestore	5	5.4624	4593
+5	12	trace	1	clickhouse	5	5.8496	4593
+5	12	trace	2	tracestore	1	5.4867	10517
+5	12	trace	2	clickhouse	1	6.2191	10517
+5	12	trace	2	tracestore	2	5.2959	10517
+5	12	trace	2	clickhouse	2	6.2258	10517
+5	12	trace	2	tracestore	3	5.4517	10517
+5	12	trace	2	clickhouse	3	5.9665	10517
+5	12	trace	2	tracestore	4	5.5939	10517
+5	12	trace	2	clickhouse	4	6.0651	10517
+5	12	trace	2	tracestore	5	5.5699	10517
+5	12	trace	2	clickhouse	5	6.8137	10517
+5	12	trace	3	tracestore	1	4.4007	0
+5	12	trace	3	clickhouse	1	4.6505	0
+5	12	trace	3	tracestore	2	4.3651	0
+5	12	trace	3	clickhouse	2	5.1952	0
+5	12	trace	3	tracestore	3	4.1429	0
+5	12	trace	3	clickhouse	3	4.9477	0
+5	12	trace	3	tracestore	4	4.4080	0
+5	12	trace	3	clickhouse	4	4.6477	0
+5	12	trace	3	tracestore	5	4.3182	0
+5	12	trace	3	clickhouse	5	4.7225	0
+5	12	trace	4	tracestore	1	4.9146	6913
+5	12	trace	4	clickhouse	1	4.9184	6913
+5	12	trace	4	tracestore	2	4.8232	6913
+5	12	trace	4	clickhouse	2	4.9174	6913
+5	12	trace	4	tracestore	3	4.8271	6913
+5	12	trace	4	clickhouse	3	4.9304	6913
+5	12	trace	4	tracestore	4	4.8989	6913
+5	12	trace	4	clickhouse	4	5.0005	6913
+5	12	trace	4	tracestore	5	4.8129	6913
+5	12	trace	4	clickhouse	5	5.6175	6913
+5	12	trace	5	tracestore	1	4.2231	0
+5	12	trace	5	clickhouse	1	4.4954	0
+5	12	trace	5	tracestore	2	4.2269	0
+5	12	trace	5	clickhouse	2	4.6421	0
+5	12	trace	5	tracestore	3	4.3881	0
+5	12	trace	5	clickhouse	3	4.6322	0
+5	12	trace	5	tracestore	4	4.1978	0
+5	12	trace	5	clickhouse	4	4.5569	0
+5	12	trace	5	tracestore	5	4.1210	0
+5	12	trace	5	clickhouse	5	4.4463	0
+5	12	full	0	tracestore	1	9.3634	372364
+5	12	full	0	clickhouse	1	12.6549	372364
+5	12	full	0	tracestore	2	9.7183	372364
+5	12	full	0	clickhouse	2	12.7359	372364
+5	12	full	0	tracestore	3	9.8202	372364
+5	12	full	0	clickhouse	3	11.9845	372364
+5	12	full	0	tracestore	4	9.7942	372364
+5	12	full	0	clickhouse	4	13.1525	372364
+5	12	full	0	tracestore	5	9.4507	372364
+5	12	full	0	clickhouse	5	11.8824	372364
+5	12	full	1	tracestore	1	8.9270	94891
+5	12	full	1	clickhouse	1	12.3511	94891
+5	12	full	1	tracestore	2	8.4043	94891
+5	12	full	1	clickhouse	2	12.0385	94891
+5	12	full	1	tracestore	3	8.2541	94891
+5	12	full	1	clickhouse	3	12.8700	94891
+5	12	full	1	tracestore	4	8.5795	94891
+5	12	full	1	clickhouse	4	12.0727	94891
+5	12	full	1	tracestore	5	8.1849	94891
+5	12	full	1	clickhouse	5	15.2400	94891
+5	12	full	2	tracestore	1	11.5915	1266472
+5	12	full	2	clickhouse	1	15.2210	1266472
+5	12	full	2	tracestore	2	11.8527	1266472
+5	12	full	2	clickhouse	2	15.5020	1266472
+5	12	full	2	tracestore	3	11.8579	1266472
+5	12	full	2	clickhouse	3	14.5754	1266472
+5	12	full	2	tracestore	4	11.2526	1266472
+5	12	full	2	clickhouse	4	14.7416	1266472
+5	12	full	2	tracestore	5	11.4347	1266472
+5	12	full	2	clickhouse	5	14.6742	1266472
+5	12	full	3	tracestore	1	5.0289	0
+5	12	full	3	clickhouse	1	5.9901	0
+5	12	full	3	tracestore	2	4.9871	0
+5	12	full	3	clickhouse	2	6.0579	0
+5	12	full	3	tracestore	3	5.0746	0
+5	12	full	3	clickhouse	3	6.0753	0
+5	12	full	3	tracestore	4	4.9571	0
+5	12	full	3	clickhouse	4	6.2709	0
+5	12	full	3	tracestore	5	4.9469	0
+5	12	full	3	clickhouse	5	6.1768	0
+5	12	full	4	tracestore	1	8.4208	260990
+5	12	full	4	clickhouse	1	8.5768	260990
+5	12	full	4	tracestore	2	8.1363	260990
+5	12	full	4	clickhouse	2	8.4936	260990
+5	12	full	4	tracestore	3	8.2187	260990
+5	12	full	4	clickhouse	3	8.9146	260990
+5	12	full	4	tracestore	4	8.6201	260990
+5	12	full	4	clickhouse	4	8.6473	260990
+5	12	full	4	tracestore	5	11.7087	260990
+5	12	full	4	clickhouse	5	8.4250	260990
+5	12	full	5	tracestore	1	5.1905	0
+5	12	full	5	clickhouse	1	6.2961	0
+5	12	full	5	tracestore	2	5.0795	0
+5	12	full	5	clickhouse	2	6.3397	0
+5	12	full	5	tracestore	3	4.9658	0
+5	12	full	5	clickhouse	3	6.4331	0
+5	12	full	5	tracestore	4	4.9585	0
+5	12	full	5	clickhouse	4	6.5208	0
+5	12	full	5	tracestore	5	4.9596	0
+5	12	full	5	clickhouse	5	6.3577	0
+5	12	window	0	tracestore	1	5.1979	65
+5	12	window	0	clickhouse	1	4.6455	65
+5	12	window	0	tracestore	2	4.9405	65
+5	12	window	0	clickhouse	2	4.9082	65
+5	12	window	0	tracestore	3	5.2029	65
+5	12	window	0	clickhouse	3	4.7217	65
+5	12	window	0	tracestore	4	4.9893	65
+5	12	window	0	clickhouse	4	4.6561	65
+5	12	window	0	tracestore	5	5.0265	65
+5	12	window	0	clickhouse	5	4.7373	65
+5	12	stats	0	tracestore	1	30.8432	494
+5	12	stats	0	clickhouse	1	20.9557	494
+5	12	stats	0	tracestore	2	31.4798	494
+5	12	stats	0	clickhouse	2	21.2284	494
+5	12	stats	0	tracestore	3	30.7642	494
+5	12	stats	0	clickhouse	3	22.5327	494
+5	12	stats	0	tracestore	4	34.3389	494
+5	12	stats	0	clickhouse	4	24.0834	494
+5	12	stats	0	tracestore	5	28.7013	494
+5	12	stats	0	clickhouse	5	21.1505	494
+5	12	sessions	0	tracestore	1	21.8922	1151
+5	12	sessions	0	clickhouse	1	15.2688	1151
+5	12	sessions	0	tracestore	2	20.6289	1151
+5	12	sessions	0	clickhouse	2	14.8612	1151
+5	12	sessions	0	tracestore	3	19.5159	1151
+5	12	sessions	0	clickhouse	3	14.8061	1151
+5	12	sessions	0	tracestore	4	22.2003	1151
+5	12	sessions	0	clickhouse	4	14.0571	1151
+5	12	sessions	0	tracestore	5	19.2490	1151
+5	12	sessions	0	clickhouse	5	15.0452	1151
+10	12	trace	0	tracestore	1	6.2034	2365
+10	12	trace	0	clickhouse	1	6.1857	2365
+10	12	trace	0	tracestore	2	6.0834	2365
+10	12	trace	0	clickhouse	2	6.2427	2365
+10	12	trace	0	tracestore	3	5.9837	2365
+10	12	trace	0	clickhouse	3	6.2736	2365
+10	12	trace	0	tracestore	4	6.0845	2365
+10	12	trace	0	clickhouse	4	6.1136	2365
+10	12	trace	0	tracestore	5	6.1708	2365
+10	12	trace	0	clickhouse	5	6.2692	2365
+10	12	trace	1	tracestore	1	6.0439	4593
+10	12	trace	1	clickhouse	1	6.3210	4593
+10	12	trace	1	tracestore	2	6.6209	4593
+10	12	trace	1	clickhouse	2	6.3136	4593
+10	12	trace	1	tracestore	3	6.6394	4593
+10	12	trace	1	clickhouse	3	6.3733	4593
+10	12	trace	1	tracestore	4	6.1150	4593
+10	12	trace	1	clickhouse	4	6.3464	4593
+10	12	trace	1	tracestore	5	6.2425	4593
+10	12	trace	1	clickhouse	5	6.1881	4593
+10	12	trace	2	tracestore	1	6.0057	10517
+10	12	trace	2	clickhouse	1	6.3421	10517
+10	12	trace	2	tracestore	2	6.9672	10517
+10	12	trace	2	clickhouse	2	6.2963	10517
+10	12	trace	2	tracestore	3	6.2935	10517
+10	12	trace	2	clickhouse	3	6.2129	10517
+10	12	trace	2	tracestore	4	6.1943	10517
+10	12	trace	2	clickhouse	4	6.1394	10517
+10	12	trace	2	tracestore	5	6.1678	10517
+10	12	trace	2	clickhouse	5	6.3670	10517
+10	12	trace	3	tracestore	1	4.8344	0
+10	12	trace	3	clickhouse	1	5.1517	0
+10	12	trace	3	tracestore	2	8.1515	0
+10	12	trace	3	clickhouse	2	14.7304	0
+10	12	trace	3	tracestore	3	11.3522	0
+10	12	trace	3	clickhouse	3	5.1515	0
+10	12	trace	3	tracestore	4	5.2387	0
+10	12	trace	3	clickhouse	4	5.2286	0
+10	12	trace	3	tracestore	5	4.9582	0
+10	12	trace	3	clickhouse	5	5.1335	0
+10	12	trace	4	tracestore	1	5.6334	9391
+10	12	trace	4	clickhouse	1	5.2293	9391
+10	12	trace	4	tracestore	2	5.7026	9391
+10	12	trace	4	clickhouse	2	5.4513	9391
+10	12	trace	4	tracestore	3	5.6193	9391
+10	12	trace	4	clickhouse	3	5.8611	9391
+10	12	trace	4	tracestore	4	5.8317	9391
+10	12	trace	4	clickhouse	4	5.4517	9391
+10	12	trace	4	tracestore	5	5.5725	9391
+10	12	trace	4	clickhouse	5	5.5113	9391
+10	12	trace	5	tracestore	1	5.2147	0
+10	12	trace	5	clickhouse	1	4.9563	0
+10	12	trace	5	tracestore	2	5.5976	0
+10	12	trace	5	clickhouse	2	4.9483	0
+10	12	trace	5	tracestore	3	5.0167	0
+10	12	trace	5	clickhouse	3	4.7993	0
+10	12	trace	5	tracestore	4	4.9991	0
+10	12	trace	5	clickhouse	4	5.1856	0
+10	12	trace	5	tracestore	5	4.7722	0
+10	12	trace	5	clickhouse	5	4.9478	0
+10	12	full	0	tracestore	1	10.8422	372364
+10	12	full	0	clickhouse	1	12.0639	372364
+10	12	full	0	tracestore	2	10.4911	372364
+10	12	full	0	clickhouse	2	12.2501	372364
+10	12	full	0	tracestore	3	10.9476	372364
+10	12	full	0	clickhouse	3	11.8836	372364
+10	12	full	0	tracestore	4	11.5854	372364
+10	12	full	0	clickhouse	4	11.9183	372364
+10	12	full	0	tracestore	5	11.1070	372364
+10	12	full	0	clickhouse	5	11.9060	372364
+10	12	full	1	tracestore	1	9.4122	94891
+10	12	full	1	clickhouse	1	12.3715	94891
+10	12	full	1	tracestore	2	9.9153	94891
+10	12	full	1	clickhouse	2	12.4465	94891
+10	12	full	1	tracestore	3	9.6584	94891
+10	12	full	1	clickhouse	3	12.1647	94891
+10	12	full	1	tracestore	4	10.0656	94891
+10	12	full	1	clickhouse	4	12.0671	94891
+10	12	full	1	tracestore	5	9.9888	94891
+10	12	full	1	clickhouse	5	11.9681	94891
+10	12	full	2	tracestore	1	12.7749	1266472
+10	12	full	2	clickhouse	1	15.5554	1266472
+10	12	full	2	tracestore	2	12.8976	1266472
+10	12	full	2	clickhouse	2	14.8953	1266472
+10	12	full	2	tracestore	3	12.7958	1266472
+10	12	full	2	clickhouse	3	15.2113	1266472
+10	12	full	2	tracestore	4	12.7935	1266472
+10	12	full	2	clickhouse	4	14.3810	1266472
+10	12	full	2	tracestore	5	13.1058	1266472
+10	12	full	2	clickhouse	5	15.1654	1266472
+10	12	full	3	tracestore	1	6.1424	0
+10	12	full	3	clickhouse	1	7.0108	0
+10	12	full	3	tracestore	2	6.2529	0
+10	12	full	3	clickhouse	2	6.5731	0
+10	12	full	3	tracestore	3	6.2408	0
+10	12	full	3	clickhouse	3	6.5581	0
+10	12	full	3	tracestore	4	6.2922	0
+10	12	full	3	clickhouse	4	6.4980	0
+10	12	full	3	tracestore	5	6.3338	0
+10	12	full	3	clickhouse	5	6.7157	0
+10	12	full	4	tracestore	1	10.2288	436653
+10	12	full	4	clickhouse	1	12.5401	436653
+10	12	full	4	tracestore	2	10.3214	436653
+10	12	full	4	clickhouse	2	12.3602	436653
+10	12	full	4	tracestore	3	10.5438	436653
+10	12	full	4	clickhouse	3	16.2482	436653
+10	12	full	4	tracestore	4	10.1727	436653
+10	12	full	4	clickhouse	4	11.9869	436653
+10	12	full	4	tracestore	5	11.0883	436653
+10	12	full	4	clickhouse	5	12.1520	436653
+10	12	full	5	tracestore	1	6.2155	0
+10	12	full	5	clickhouse	1	6.6720	0
+10	12	full	5	tracestore	2	6.0360	0
+10	12	full	5	clickhouse	2	6.5456	0
+10	12	full	5	tracestore	3	6.2982	0
+10	12	full	5	clickhouse	3	6.4662	0
+10	12	full	5	tracestore	4	6.1004	0
+10	12	full	5	clickhouse	4	6.4178	0
+10	12	full	5	tracestore	5	6.2337	0
+10	12	full	5	clickhouse	5	6.3141	0
+10	12	window	0	tracestore	1	5.6374	65
+10	12	window	0	clickhouse	1	4.9351	65
+10	12	window	0	tracestore	2	5.6637	65
+10	12	window	0	clickhouse	2	5.2089	65
+10	12	window	0	tracestore	3	5.6809	65
+10	12	window	0	clickhouse	3	4.9528	65
+10	12	window	0	tracestore	4	5.6733	65
+10	12	window	0	clickhouse	4	5.0502	65
+10	12	window	0	tracestore	5	5.4503	65
+10	12	window	0	clickhouse	5	4.9845	65
+10	12	stats	0	tracestore	1	31.2434	495
+10	12	stats	0	clickhouse	1	22.4264	495
+10	12	stats	0	tracestore	2	32.2966	495
+10	12	stats	0	clickhouse	2	23.6716	495
+10	12	stats	0	tracestore	3	33.2379	495
+10	12	stats	0	clickhouse	3	22.3184	495
+10	12	stats	0	tracestore	4	31.0749	495
+10	12	stats	0	clickhouse	4	21.7057	495
+10	12	stats	0	tracestore	5	33.8024	495
+10	12	stats	0	clickhouse	5	23.3570	495
+10	12	sessions	0	tracestore	1	19.6741	1151
+10	12	sessions	0	clickhouse	1	16.4298	1151
+10	12	sessions	0	tracestore	2	19.9799	1151
+10	12	sessions	0	clickhouse	2	15.7430	1151
+10	12	sessions	0	tracestore	3	23.6541	1151
+10	12	sessions	0	clickhouse	3	15.3208	1151
+10	12	sessions	0	tracestore	4	19.5798	1151
+10	12	sessions	0	clickhouse	4	15.0528	1151
+10	12	sessions	0	tracestore	5	21.1893	1151
+10	12	sessions	0	clickhouse	5	15.0538	1151
+25	12	trace	0	tracestore	1	5.7801	2365
+25	12	trace	0	clickhouse	1	6.1716	2365
+25	12	trace	0	tracestore	2	5.5163	2365
+25	12	trace	0	clickhouse	2	5.9533	2365
+25	12	trace	0	tracestore	3	5.3723	2365
+25	12	trace	0	clickhouse	3	6.1294	2365
+25	12	trace	0	tracestore	4	5.5407	2365
+25	12	trace	0	clickhouse	4	6.1967	2365
+25	12	trace	0	tracestore	5	5.4167	2365
+25	12	trace	0	clickhouse	5	5.8014	2365
+25	12	trace	1	tracestore	1	5.3631	4593
+25	12	trace	1	clickhouse	1	5.9234	4593
+25	12	trace	1	tracestore	2	5.5343	4593
+25	12	trace	1	clickhouse	2	6.0811	4593
+25	12	trace	1	tracestore	3	5.7960	4593
+25	12	trace	1	clickhouse	3	6.2166	4593
+25	12	trace	1	tracestore	4	5.4751	4593
+25	12	trace	1	clickhouse	4	6.6900	4593
+25	12	trace	1	tracestore	5	5.4357	4593
+25	12	trace	1	clickhouse	5	6.0453	4593
+25	12	trace	2	tracestore	1	5.7195	10517
+25	12	trace	2	clickhouse	1	6.3358	10517
+25	12	trace	2	tracestore	2	5.5515	10517
+25	12	trace	2	clickhouse	2	6.0145	10517
+25	12	trace	2	tracestore	3	5.7365	10517
+25	12	trace	2	clickhouse	3	6.4009	10517
+25	12	trace	2	tracestore	4	5.6704	10517
+25	12	trace	2	clickhouse	4	6.2240	10517
+25	12	trace	2	tracestore	5	5.4097	10517
+25	12	trace	2	clickhouse	5	6.0502	10517
+25	12	trace	3	tracestore	1	4.8019	0
+25	12	trace	3	clickhouse	1	5.0519	0
+25	12	trace	3	tracestore	2	4.9411	0
+25	12	trace	3	clickhouse	2	5.4781	0
+25	12	trace	3	tracestore	3	5.3239	0
+25	12	trace	3	clickhouse	3	5.1976	0
+25	12	trace	3	tracestore	4	5.0983	0
+25	12	trace	3	clickhouse	4	5.5461	0
+25	12	trace	3	tracestore	5	4.7795	0
+25	12	trace	3	clickhouse	5	5.0111	0
+25	12	trace	4	tracestore	1	5.3229	9391
+25	12	trace	4	clickhouse	1	5.8662	9391
+25	12	trace	4	tracestore	2	5.4059	9391
+25	12	trace	4	clickhouse	2	5.7588	9391
+25	12	trace	4	tracestore	3	5.5436	9391
+25	12	trace	4	clickhouse	3	5.7996	9391
+25	12	trace	4	tracestore	4	5.3898	9391
+25	12	trace	4	clickhouse	4	5.8424	9391
+25	12	trace	4	tracestore	5	5.5535	9391
+25	12	trace	4	clickhouse	5	5.7103	9391
+25	12	trace	5	tracestore	1	6.0471	19099
+25	12	trace	5	clickhouse	1	5.6797	19099
+25	12	trace	5	tracestore	2	5.4640	19099
+25	12	trace	5	clickhouse	2	5.7411	19099
+25	12	trace	5	tracestore	3	5.7102	19099
+25	12	trace	5	clickhouse	3	5.6786	19099
+25	12	trace	5	tracestore	4	5.6644	19099
+25	12	trace	5	clickhouse	4	6.0612	19099
+25	12	trace	5	tracestore	5	5.7269	19099
+25	12	trace	5	clickhouse	5	5.6533	19099
+25	12	full	0	tracestore	1	10.0370	372364
+25	12	full	0	clickhouse	1	12.1563	372364
+25	12	full	0	tracestore	2	9.8887	372364
+25	12	full	0	clickhouse	2	11.6919	372364
+25	12	full	0	tracestore	3	9.8350	372364
+25	12	full	0	clickhouse	3	12.2691	372364
+25	12	full	0	tracestore	4	9.7438	372364
+25	12	full	0	clickhouse	4	11.6281	372364
+25	12	full	0	tracestore	5	9.7229	372364
+25	12	full	0	clickhouse	5	11.6349	372364
+25	12	full	1	tracestore	1	8.5138	94891
+25	12	full	1	clickhouse	1	12.5736	94891
+25	12	full	1	tracestore	2	8.4576	94891
+25	12	full	1	clickhouse	2	12.1843	94891
+25	12	full	1	tracestore	3	8.1740	94891
+25	12	full	1	clickhouse	3	11.9519	94891
+25	12	full	1	tracestore	4	8.3534	94891
+25	12	full	1	clickhouse	4	12.1534	94891
+25	12	full	1	tracestore	5	9.2996	94891
+25	12	full	1	clickhouse	5	12.3708	94891
+25	12	full	2	tracestore	1	11.7315	1266472
+25	12	full	2	clickhouse	1	14.9539	1266472
+25	12	full	2	tracestore	2	12.0215	1266472
+25	12	full	2	clickhouse	2	14.5266	1266472
+25	12	full	2	tracestore	3	11.3846	1266472
+25	12	full	2	clickhouse	3	15.1974	1266472
+25	12	full	2	tracestore	4	11.8465	1266472
+25	12	full	2	clickhouse	4	15.7236	1266472
+25	12	full	2	tracestore	5	11.5551	1266472
+25	12	full	2	clickhouse	5	15.0366	1266472
+25	12	full	3	tracestore	1	5.3525	0
+25	12	full	3	clickhouse	1	6.2622	0
+25	12	full	3	tracestore	2	5.1038	0
+25	12	full	3	clickhouse	2	6.3525	0
+25	12	full	3	tracestore	3	5.1666	0
+25	12	full	3	clickhouse	3	6.2378	0
+25	12	full	3	tracestore	4	5.1911	0
+25	12	full	3	clickhouse	4	6.5552	0
+25	12	full	3	tracestore	5	5.2880	0
+25	12	full	3	clickhouse	5	6.6748	0
+25	12	full	4	tracestore	1	9.5755	436653
+25	12	full	4	clickhouse	1	15.0196	436653
+25	12	full	4	tracestore	2	11.5643	436653
+25	12	full	4	clickhouse	2	18.2398	436653
+25	12	full	4	tracestore	3	9.4906	436653
+25	12	full	4	clickhouse	3	13.5068	436653
+25	12	full	4	tracestore	4	10.7511	436653
+25	12	full	4	clickhouse	4	15.1236	436653
+25	12	full	4	tracestore	5	12.8757	436653
+25	12	full	4	clickhouse	5	13.9488	436653
+25	12	full	5	tracestore	1	41.2080	7620384
+25	12	full	5	clickhouse	1	22.9916	7620384
+25	12	full	5	tracestore	2	40.0273	7620384
+25	12	full	5	clickhouse	2	29.7583	7620384
+25	12	full	5	tracestore	3	39.4281	7620384
+25	12	full	5	clickhouse	3	26.1762	7620384
+25	12	full	5	tracestore	4	40.4372	7620384
+25	12	full	5	clickhouse	4	23.2475	7620384
+25	12	full	5	tracestore	5	39.9828	7620384
+25	12	full	5	clickhouse	5	23.3776	7620384
+25	12	window	0	tracestore	1	5.2462	65
+25	12	window	0	clickhouse	1	4.8619	65
+25	12	window	0	tracestore	2	5.1537	65
+25	12	window	0	clickhouse	2	4.8893	65
+25	12	window	0	tracestore	3	5.2123	65
+25	12	window	0	clickhouse	3	4.8590	65
+25	12	window	0	tracestore	4	5.0783	65
+25	12	window	0	clickhouse	4	4.7289	65
+25	12	window	0	tracestore	5	5.1430	65
+25	12	window	0	clickhouse	5	4.9748	65
+25	12	stats	0	tracestore	1	33.9266	495
+25	12	stats	0	clickhouse	1	22.4040	495
+25	12	stats	0	tracestore	2	31.9947	495
+25	12	stats	0	clickhouse	2	22.1293	495
+25	12	stats	0	tracestore	3	30.9444	495
+25	12	stats	0	clickhouse	3	22.2776	495
+25	12	stats	0	tracestore	4	31.9060	495
+25	12	stats	0	clickhouse	4	21.7199	495
+25	12	stats	0	tracestore	5	29.6117	495
+25	12	stats	0	clickhouse	5	26.0685	495
+25	12	sessions	0	tracestore	1	20.2184	1151
+25	12	sessions	0	clickhouse	1	16.0524	1151
+25	12	sessions	0	tracestore	2	20.6571	1151
+25	12	sessions	0	clickhouse	2	15.1338	1151
+25	12	sessions	0	tracestore	3	18.6634	1151
+25	12	sessions	0	clickhouse	3	21.0554	1151
+25	12	sessions	0	tracestore	4	21.8767	1151
+25	12	sessions	0	clickhouse	4	16.8192	1151
+25	12	sessions	0	tracestore	5	19.8386	1151
+25	12	sessions	0	clickhouse	5	18.0852	1151
+50	14	trace	0	tracestore	1	6.1455	2365
+50	14	trace	0	clickhouse	1	7.0276	2365
+50	14	trace	0	tracestore	2	6.3538	2365
+50	14	trace	0	clickhouse	2	6.6554	2365
+50	14	trace	0	tracestore	3	6.2216	2365
+50	14	trace	0	clickhouse	3	6.7077	2365
+50	14	trace	0	tracestore	4	6.1487	2365
+50	14	trace	0	clickhouse	4	6.9223	2365
+50	14	trace	0	tracestore	5	6.0707	2365
+50	14	trace	0	clickhouse	5	6.4309	2365
+50	14	trace	1	tracestore	1	5.8207	4593
+50	14	trace	1	clickhouse	1	6.0743	4593
+50	14	trace	1	tracestore	2	6.2730	4593
+50	14	trace	1	clickhouse	2	6.2353	4593
+50	14	trace	1	tracestore	3	6.2056	4593
+50	14	trace	1	clickhouse	3	6.2804	4593
+50	14	trace	1	tracestore	4	6.0567	4593
+50	14	trace	1	clickhouse	4	6.5997	4593
+50	14	trace	1	tracestore	5	5.9538	4593
+50	14	trace	1	clickhouse	5	6.2563	4593
+50	14	trace	2	tracestore	1	6.0090	10517
+50	14	trace	2	clickhouse	1	6.8256	10517
+50	14	trace	2	tracestore	2	6.3795	10517
+50	14	trace	2	clickhouse	2	6.6390	10517
+50	14	trace	2	tracestore	3	6.2804	10517
+50	14	trace	2	clickhouse	3	6.5255	10517
+50	14	trace	2	tracestore	4	6.2251	10517
+50	14	trace	2	clickhouse	4	6.7450	10517
+50	14	trace	2	tracestore	5	5.8855	10517
+50	14	trace	2	clickhouse	5	6.5417	10517
+50	14	trace	3	tracestore	1	4.6883	0
+50	14	trace	3	clickhouse	1	5.4754	0
+50	14	trace	3	tracestore	2	5.3280	0
+50	14	trace	3	clickhouse	2	5.1179	0
+50	14	trace	3	tracestore	3	5.1607	0
+50	14	trace	3	clickhouse	3	5.5880	0
+50	14	trace	3	tracestore	4	5.5344	0
+50	14	trace	3	clickhouse	4	6.3307	0
+50	14	trace	3	tracestore	5	5.2559	0
+50	14	trace	3	clickhouse	5	5.2895	0
+50	14	trace	4	tracestore	1	5.9396	9391
+50	14	trace	4	clickhouse	1	6.0602	9391
+50	14	trace	4	tracestore	2	6.1460	9391
+50	14	trace	4	clickhouse	2	6.0086	9391
+50	14	trace	4	tracestore	3	6.1600	9391
+50	14	trace	4	clickhouse	3	6.0558	9391
+50	14	trace	4	tracestore	4	5.6001	9391
+50	14	trace	4	clickhouse	4	6.0570	9391
+50	14	trace	4	tracestore	5	5.7582	9391
+50	14	trace	4	clickhouse	5	6.0050	9391
+50	14	trace	5	tracestore	1	6.3026	21171
+50	14	trace	5	clickhouse	1	5.8809	21171
+50	14	trace	5	tracestore	2	6.2351	21171
+50	14	trace	5	clickhouse	2	6.0930	21171
+50	14	trace	5	tracestore	3	6.2224	21171
+50	14	trace	5	clickhouse	3	6.5106	21171
+50	14	trace	5	tracestore	4	7.0736	21171
+50	14	trace	5	clickhouse	4	6.0094	21171
+50	14	trace	5	tracestore	5	6.6882	21171
+50	14	trace	5	clickhouse	5	5.9534	21171
+50	14	full	0	tracestore	1	11.8953	372364
+50	14	full	0	clickhouse	1	12.3103	372364
+50	14	full	0	tracestore	2	10.5385	372364
+50	14	full	0	clickhouse	2	12.5364	372364
+50	14	full	0	tracestore	3	10.5767	372364
+50	14	full	0	clickhouse	3	12.2715	372364
+50	14	full	0	tracestore	4	10.9317	372364
+50	14	full	0	clickhouse	4	12.3971	372364
+50	14	full	0	tracestore	5	10.5343	372364
+50	14	full	0	clickhouse	5	13.2860	372364
+50	14	full	1	tracestore	1	9.3946	94891
+50	14	full	1	clickhouse	1	12.8298	94891
+50	14	full	1	tracestore	2	9.2147	94891
+50	14	full	1	clickhouse	2	12.7466	94891
+50	14	full	1	tracestore	3	10.5244	94891
+50	14	full	1	clickhouse	3	12.3083	94891
+50	14	full	1	tracestore	4	9.4143	94891
+50	14	full	1	clickhouse	4	12.9297	94891
+50	14	full	1	tracestore	5	9.5443	94891
+50	14	full	1	clickhouse	5	12.3210	94891
+50	14	full	2	tracestore	1	13.0665	1266472
+50	14	full	2	clickhouse	1	16.1804	1266472
+50	14	full	2	tracestore	2	12.7566	1266472
+50	14	full	2	clickhouse	2	14.7174	1266472
+50	14	full	2	tracestore	3	12.2899	1266472
+50	14	full	2	clickhouse	3	15.0608	1266472
+50	14	full	2	tracestore	4	12.9043	1266472
+50	14	full	2	clickhouse	4	15.3764	1266472
+50	14	full	2	tracestore	5	12.4852	1266472
+50	14	full	2	clickhouse	5	15.2099	1266472
+50	14	full	3	tracestore	1	6.5015	0
+50	14	full	3	clickhouse	1	7.2132	0
+50	14	full	3	tracestore	2	6.4340	0
+50	14	full	3	clickhouse	2	6.7082	0
+50	14	full	3	tracestore	3	6.2292	0
+50	14	full	3	clickhouse	3	6.5921	0
+50	14	full	3	tracestore	4	6.1938	0
+50	14	full	3	clickhouse	4	7.1620	0
+50	14	full	3	tracestore	5	5.9704	0
+50	14	full	3	clickhouse	5	7.0039	0
+50	14	full	4	tracestore	1	10.6931	436653
+50	14	full	4	clickhouse	1	13.0422	436653
+50	14	full	4	tracestore	2	10.7892	436653
+50	14	full	4	clickhouse	2	12.8029	436653
+50	14	full	4	tracestore	3	10.9343	436653
+50	14	full	4	clickhouse	3	12.3043	436653
+50	14	full	4	tracestore	4	10.5769	436653
+50	14	full	4	clickhouse	4	17.7814	436653
+50	14	full	4	tracestore	5	10.5772	436653
+50	14	full	4	clickhouse	5	12.2482	436653
+50	14	full	5	tracestore	1	55.7142	11635953
+50	14	full	5	clickhouse	1	26.4849	11635953
+50	14	full	5	tracestore	2	43.7208	11635953
+50	14	full	5	clickhouse	2	24.8216	11635953
+50	14	full	5	tracestore	3	44.0174	11635953
+50	14	full	5	clickhouse	3	25.2880	11635953
+50	14	full	5	tracestore	4	45.0717	11635953
+50	14	full	5	clickhouse	4	24.9984	11635953
+50	14	full	5	tracestore	5	43.5855	11635953
+50	14	full	5	clickhouse	5	26.0413	11635953
+50	14	window	0	tracestore	1	5.6998	65
+50	14	window	0	clickhouse	1	4.9718	65
+50	14	window	0	tracestore	2	5.5693	65
+50	14	window	0	clickhouse	2	4.9923	65
+50	14	window	0	tracestore	3	5.5306	65
+50	14	window	0	clickhouse	3	4.9851	65
+50	14	window	0	tracestore	4	5.7957	65
+50	14	window	0	clickhouse	4	4.8899	65
+50	14	window	0	tracestore	5	5.3440	65
+50	14	window	0	clickhouse	5	5.0837	65
+50	14	stats	0	tracestore	1	33.3231	496
+50	14	stats	0	clickhouse	1	22.2701	496
+50	14	stats	0	tracestore	2	32.2839	496
+50	14	stats	0	clickhouse	2	29.2715	496
+50	14	stats	0	tracestore	3	32.7009	496
+50	14	stats	0	clickhouse	3	28.8855	496
+50	14	stats	0	tracestore	4	34.3273	496
+50	14	stats	0	clickhouse	4	22.0730	496
+50	14	stats	0	tracestore	5	30.9928	496
+50	14	stats	0	clickhouse	5	22.0564	496
+50	14	sessions	0	tracestore	1	20.8941	1151
+50	14	sessions	0	clickhouse	1	16.7813	1151
+50	14	sessions	0	tracestore	2	20.9267	1151
+50	14	sessions	0	clickhouse	2	15.7216	1151
+50	14	sessions	0	tracestore	3	20.1958	1151
+50	14	sessions	0	clickhouse	3	19.9187	1151
+50	14	sessions	0	tracestore	4	20.0484	1151
+50	14	sessions	0	clickhouse	4	16.6999	1151
+50	14	sessions	0	tracestore	5	20.2363	1151
+50	14	sessions	0	clickhouse	5	19.4292	1151
+100	14	trace	0	tracestore	1	6.7079	2365
+100	14	trace	0	clickhouse	1	6.5200	2365
+100	14	trace	0	tracestore	2	7.1860	2365
+100	14	trace	0	clickhouse	2	6.4394	2365
+100	14	trace	0	tracestore	3	8.0130	2365
+100	14	trace	0	clickhouse	3	6.7786	2365
+100	14	trace	0	tracestore	4	7.1907	2365
+100	14	trace	0	clickhouse	4	6.5060	2365
+100	14	trace	0	tracestore	5	6.9850	2365
+100	14	trace	0	clickhouse	5	6.8790	2365
+100	14	trace	1	tracestore	1	6.7390	4593
+100	14	trace	1	clickhouse	1	6.7923	4593
+100	14	trace	1	tracestore	2	7.5176	4593
+100	14	trace	1	clickhouse	2	6.7366	4593
+100	14	trace	1	tracestore	3	7.0796	4593
+100	14	trace	1	clickhouse	3	6.7400	4593
+100	14	trace	1	tracestore	4	6.7032	4593
+100	14	trace	1	clickhouse	4	6.5342	4593
+100	14	trace	1	tracestore	5	7.4245	4593
+100	14	trace	1	clickhouse	5	6.4990	4593
+100	14	trace	2	tracestore	1	6.9726	10517
+100	14	trace	2	clickhouse	1	6.9332	10517
+100	14	trace	2	tracestore	2	6.8826	10517
+100	14	trace	2	clickhouse	2	7.1819	10517
+100	14	trace	2	tracestore	3	7.0458	10517
+100	14	trace	2	clickhouse	3	6.9728	10517
+100	14	trace	2	tracestore	4	6.9266	10517
+100	14	trace	2	clickhouse	4	6.6086	10517
+100	14	trace	2	tracestore	5	7.3254	10517
+100	14	trace	2	clickhouse	5	6.4592	10517
+100	14	trace	3	tracestore	1	6.9413	3673
+100	14	trace	3	clickhouse	1	6.2453	3673
+100	14	trace	3	tracestore	2	7.2284	3673
+100	14	trace	3	clickhouse	2	6.2251	3673
+100	14	trace	3	tracestore	3	7.3662	3673
+100	14	trace	3	clickhouse	3	6.7759	3673
+100	14	trace	3	tracestore	4	6.9362	3673
+100	14	trace	3	clickhouse	4	8.3424	3673
+100	14	trace	3	tracestore	5	10.3028	3673
+100	14	trace	3	clickhouse	5	6.2734	3673
+100	14	trace	4	tracestore	1	6.7709	9391
+100	14	trace	4	clickhouse	1	6.4444	9391
+100	14	trace	4	tracestore	2	6.9431	9391
+100	14	trace	4	clickhouse	2	6.2786	9391
+100	14	trace	4	tracestore	3	6.8598	9391
+100	14	trace	4	clickhouse	3	6.5554	9391
+100	14	trace	4	tracestore	4	6.6017	9391
+100	14	trace	4	clickhouse	4	6.6423	9391
+100	14	trace	4	tracestore	5	6.9888	9391
+100	14	trace	4	clickhouse	5	6.4941	9391
+100	14	trace	5	tracestore	1	6.8864	21171
+100	14	trace	5	clickhouse	1	5.9040	21171
+100	14	trace	5	tracestore	2	7.0857	21171
+100	14	trace	5	clickhouse	2	5.9933	21171
+100	14	trace	5	tracestore	3	7.2846	21171
+100	14	trace	5	clickhouse	3	5.9701	21171
+100	14	trace	5	tracestore	4	6.8826	21171
+100	14	trace	5	clickhouse	4	5.8385	21171
+100	14	trace	5	tracestore	5	7.0039	21171
+100	14	trace	5	clickhouse	5	6.4350	21171
+100	14	full	0	tracestore	1	12.7731	372364
+100	14	full	0	clickhouse	1	13.0888	372364
+100	14	full	0	tracestore	2	12.8029	372364
+100	14	full	0	clickhouse	2	13.1629	372364
+100	14	full	0	tracestore	3	12.5843	372364
+100	14	full	0	clickhouse	3	12.7471	372364
+100	14	full	0	tracestore	4	12.6867	372364
+100	14	full	0	clickhouse	4	12.6680	372364
+100	14	full	0	tracestore	5	14.7552	372364
+100	14	full	0	clickhouse	5	14.5230	372364
+100	14	full	1	tracestore	1	11.4801	94891
+100	14	full	1	clickhouse	1	13.3645	94891
+100	14	full	1	tracestore	2	12.1364	94891
+100	14	full	1	clickhouse	2	12.7832	94891
+100	14	full	1	tracestore	3	11.5955	94891
+100	14	full	1	clickhouse	3	13.3519	94891
+100	14	full	1	tracestore	4	11.5775	94891
+100	14	full	1	clickhouse	4	13.0038	94891
+100	14	full	1	tracestore	5	11.6099	94891
+100	14	full	1	clickhouse	5	14.0154	94891
+100	14	full	2	tracestore	1	15.1060	1266472
+100	14	full	2	clickhouse	1	15.2014	1266472
+100	14	full	2	tracestore	2	14.3775	1266472
+100	14	full	2	clickhouse	2	15.6714	1266472
+100	14	full	2	tracestore	3	15.1364	1266472
+100	14	full	2	clickhouse	3	15.8954	1266472
+100	14	full	2	tracestore	4	14.6849	1266472
+100	14	full	2	clickhouse	4	15.5994	1266472
+100	14	full	2	tracestore	5	14.6815	1266472
+100	14	full	2	clickhouse	5	15.8894	1266472
+100	14	full	3	tracestore	1	11.9174	112115
+100	14	full	3	clickhouse	1	10.7528	112115
+100	14	full	3	tracestore	2	11.4957	112115
+100	14	full	3	clickhouse	2	10.6464	112115
+100	14	full	3	tracestore	3	11.9995	112115
+100	14	full	3	clickhouse	3	10.6369	112115
+100	14	full	3	tracestore	4	11.1071	112115
+100	14	full	3	clickhouse	4	10.6265	112115
+100	14	full	3	tracestore	5	11.4573	112115
+100	14	full	3	clickhouse	5	10.8833	112115
+100	14	full	4	tracestore	1	13.1856	436653
+100	14	full	4	clickhouse	1	13.1813	436653
+100	14	full	4	tracestore	2	12.9532	436653
+100	14	full	4	clickhouse	2	14.0068	436653
+100	14	full	4	tracestore	3	12.6327	436653
+100	14	full	4	clickhouse	3	13.6668	436653
+100	14	full	4	tracestore	4	13.0759	436653
+100	14	full	4	clickhouse	4	13.3766	436653
+100	14	full	4	tracestore	5	13.1464	436653
+100	14	full	4	clickhouse	5	13.5116	436653
+100	14	full	5	tracestore	1	46.2294	11635953
+100	14	full	5	clickhouse	1	25.3805	11635953
+100	14	full	5	tracestore	2	46.1864	11635953
+100	14	full	5	clickhouse	2	26.1154	11635953
+100	14	full	5	tracestore	3	46.6010	11635953
+100	14	full	5	clickhouse	3	24.5678	11635953
+100	14	full	5	tracestore	4	46.7035	11635953
+100	14	full	5	clickhouse	4	26.7855	11635953
+100	14	full	5	tracestore	5	45.6968	11635953
+100	14	full	5	clickhouse	5	24.5810	11635953
+100	14	window	0	tracestore	1	5.9341	65
+100	14	window	0	clickhouse	1	4.8562	65
+100	14	window	0	tracestore	2	5.8358	65
+100	14	window	0	clickhouse	2	4.9231	65
+100	14	window	0	tracestore	3	5.7689	65
+100	14	window	0	clickhouse	3	4.8990	65
+100	14	window	0	tracestore	4	5.9179	65
+100	14	window	0	clickhouse	4	4.7023	65
+100	14	window	0	tracestore	5	5.8236	65
+100	14	window	0	clickhouse	5	4.8086	65
+100	14	stats	0	tracestore	1	34.4651	498
+100	14	stats	0	clickhouse	1	24.4597	498
+100	14	stats	0	tracestore	2	35.4669	498
+100	14	stats	0	clickhouse	2	24.5844	498
+100	14	stats	0	tracestore	3	35.4806	498
+100	14	stats	0	clickhouse	3	22.9189	498
+100	14	stats	0	tracestore	4	36.9010	498
+100	14	stats	0	clickhouse	4	26.8233	498
+100	14	stats	0	tracestore	5	38.8132	498
+100	14	stats	0	clickhouse	5	23.7220	498
+100	14	sessions	0	tracestore	1	21.5187	1151
+100	14	sessions	0	clickhouse	1	16.7660	1151
+100	14	sessions	0	tracestore	2	24.1327	1151
+100	14	sessions	0	clickhouse	2	15.4265	1151
+100	14	sessions	0	tracestore	3	21.2113	1151
+100	14	sessions	0	clickhouse	3	16.9495	1151
+100	14	sessions	0	tracestore	4	22.5646	1151
+100	14	sessions	0	clickhouse	4	20.9266	1151
+100	14	sessions	0	tracestore	5	22.0516	1151
+100	14	sessions	0	clickhouse	5	23.6439	1151
+126	12	trace	0	tracestore	1	6.5338	2365
+126	12	trace	0	clickhouse	1	6.5977	2365
+126	12	trace	0	tracestore	2	6.2014	2365
+126	12	trace	0	clickhouse	2	6.5503	2365
+126	12	trace	0	tracestore	3	6.2438	2365
+126	12	trace	0	clickhouse	3	6.1106	2365
+126	12	trace	0	tracestore	4	6.4329	2365
+126	12	trace	0	clickhouse	4	6.2882	2365
+126	12	trace	0	tracestore	5	6.3292	2365
+126	12	trace	0	clickhouse	5	6.4001	2365
+126	12	trace	1	tracestore	1	5.9576	4593
+126	12	trace	1	clickhouse	1	5.9955	4593
+126	12	trace	1	tracestore	2	5.9793	4593
+126	12	trace	1	clickhouse	2	6.3172	4593
+126	12	trace	1	tracestore	3	6.6306	4593
+126	12	trace	1	clickhouse	3	6.3014	4593
+126	12	trace	1	tracestore	4	6.2329	4593
+126	12	trace	1	clickhouse	4	6.4197	4593
+126	12	trace	1	tracestore	5	6.2959	4593
+126	12	trace	1	clickhouse	5	6.5361	4593
+126	12	trace	2	tracestore	1	6.4521	10517
+126	12	trace	2	clickhouse	1	6.2594	10517
+126	12	trace	2	tracestore	2	6.3664	10517
+126	12	trace	2	clickhouse	2	6.3245	10517
+126	12	trace	2	tracestore	3	6.2917	10517
+126	12	trace	2	clickhouse	3	6.2022	10517
+126	12	trace	2	tracestore	4	6.0709	10517
+126	12	trace	2	clickhouse	4	6.5925	10517
+126	12	trace	2	tracestore	5	6.5535	10517
+126	12	trace	2	clickhouse	5	6.4814	10517
+126	12	trace	3	tracestore	1	6.5854	3673
+126	12	trace	3	clickhouse	1	5.6679	3673
+126	12	trace	3	tracestore	2	6.3850	3673
+126	12	trace	3	clickhouse	2	5.6496	3673
+126	12	trace	3	tracestore	3	6.4390	3673
+126	12	trace	3	clickhouse	3	5.5193	3673
+126	12	trace	3	tracestore	4	6.3739	3673
+126	12	trace	3	clickhouse	4	5.5850	3673
+126	12	trace	3	tracestore	5	6.0235	3673
+126	12	trace	3	clickhouse	5	5.7349	3673
+126	12	trace	4	tracestore	1	6.2832	9391
+126	12	trace	4	clickhouse	1	5.6801	9391
+126	12	trace	4	tracestore	2	6.5212	9391
+126	12	trace	4	clickhouse	2	5.5436	9391
+126	12	trace	4	tracestore	3	6.2259	9391
+126	12	trace	4	clickhouse	3	5.5841	9391
+126	12	trace	4	tracestore	4	6.4069	9391
+126	12	trace	4	clickhouse	4	5.5197	9391
+126	12	trace	4	tracestore	5	6.1694	9391
+126	12	trace	4	clickhouse	5	6.1306	9391
+126	12	trace	5	tracestore	1	6.2843	21171
+126	12	trace	5	clickhouse	1	5.4977	21171
+126	12	trace	5	tracestore	2	6.8026	21171
+126	12	trace	5	clickhouse	2	5.5695	21171
+126	12	trace	5	tracestore	3	6.6700	21171
+126	12	trace	5	clickhouse	3	5.5349	21171
+126	12	trace	5	tracestore	4	6.9259	21171
+126	12	trace	5	clickhouse	4	5.5866	21171
+126	12	trace	5	tracestore	5	6.8090	21171
+126	12	trace	5	clickhouse	5	5.8028	21171
+126	12	full	0	tracestore	1	10.8368	372364
+126	12	full	0	clickhouse	1	12.2091	372364
+126	12	full	0	tracestore	2	10.7946	372364
+126	12	full	0	clickhouse	2	12.8727	372364
+126	12	full	0	tracestore	3	10.7007	372364
+126	12	full	0	clickhouse	3	12.7650	372364
+126	12	full	0	tracestore	4	10.8761	372364
+126	12	full	0	clickhouse	4	12.7305	372364
+126	12	full	0	tracestore	5	11.0528	372364
+126	12	full	0	clickhouse	5	12.4198	372364
+126	12	full	1	tracestore	1	10.1972	94891
+126	12	full	1	clickhouse	1	16.4393	94891
+126	12	full	1	tracestore	2	9.6062	94891
+126	12	full	1	clickhouse	2	12.6254	94891
+126	12	full	1	tracestore	3	9.8786	94891
+126	12	full	1	clickhouse	3	12.4967	94891
+126	12	full	1	tracestore	4	9.7085	94891
+126	12	full	1	clickhouse	4	12.6327	94891
+126	12	full	1	tracestore	5	9.4742	94891
+126	12	full	1	clickhouse	5	12.7605	94891
+126	12	full	2	tracestore	1	13.7907	1266472
+126	12	full	2	clickhouse	1	15.7540	1266472
+126	12	full	2	tracestore	2	12.7468	1266472
+126	12	full	2	clickhouse	2	18.0269	1266472
+126	12	full	2	tracestore	3	12.9752	1266472
+126	12	full	2	clickhouse	3	14.9062	1266472
+126	12	full	2	tracestore	4	12.6288	1266472
+126	12	full	2	clickhouse	4	15.2579	1266472
+126	12	full	2	tracestore	5	12.9906	1266472
+126	12	full	2	clickhouse	5	14.3327	1266472
+126	12	full	3	tracestore	1	10.2174	112115
+126	12	full	3	clickhouse	1	10.0705	112115
+126	12	full	3	tracestore	2	10.1829	112115
+126	12	full	3	clickhouse	2	10.3682	112115
+126	12	full	3	tracestore	3	10.1585	112115
+126	12	full	3	clickhouse	3	9.9278	112115
+126	12	full	3	tracestore	4	9.9669	112115
+126	12	full	3	clickhouse	4	10.0833	112115
+126	12	full	3	tracestore	5	10.5238	112115
+126	12	full	3	clickhouse	5	9.9127	112115
+126	12	full	4	tracestore	1	11.4559	436653
+126	12	full	4	clickhouse	1	12.6707	436653
+126	12	full	4	tracestore	2	10.8394	436653
+126	12	full	4	clickhouse	2	17.5799	436653
+126	12	full	4	tracestore	3	10.9644	436653
+126	12	full	4	clickhouse	3	12.1357	436653
+126	12	full	4	tracestore	4	11.1234	436653
+126	12	full	4	clickhouse	4	12.6070	436653
+126	12	full	4	tracestore	5	11.0861	436653
+126	12	full	4	clickhouse	5	12.6028	436653
+126	12	full	5	tracestore	1	48.0751	11635953
+126	12	full	5	clickhouse	1	25.4120	11635953
+126	12	full	5	tracestore	2	45.9811	11635953
+126	12	full	5	clickhouse	2	25.3278	11635953
+126	12	full	5	tracestore	3	44.2290	11635953
+126	12	full	5	clickhouse	3	24.3527	11635953
+126	12	full	5	tracestore	4	43.9083	11635953
+126	12	full	5	clickhouse	4	23.9178	11635953
+126	12	full	5	tracestore	5	43.3163	11635953
+126	12	full	5	clickhouse	5	24.8915	11635953
+126	12	window	0	tracestore	1	5.1840	65
+126	12	window	0	clickhouse	1	4.4450	65
+126	12	window	0	tracestore	2	5.3640	65
+126	12	window	0	clickhouse	2	4.2947	65
+126	12	window	0	tracestore	3	5.1815	65
+126	12	window	0	clickhouse	3	4.3024	65
+126	12	window	0	tracestore	4	5.3410	65
+126	12	window	0	clickhouse	4	4.1420	65
+126	12	window	0	tracestore	5	5.2424	65
+126	12	window	0	clickhouse	5	4.1636	65
+126	12	stats	0	tracestore	1	37.3264	498
+126	12	stats	0	clickhouse	1	22.4091	498
+126	12	stats	0	tracestore	2	35.0025	498
+126	12	stats	0	clickhouse	2	25.7476	498
+126	12	stats	0	tracestore	3	40.9773	498
+126	12	stats	0	clickhouse	3	25.0720	498
+126	12	stats	0	tracestore	4	37.0487	498
+126	12	stats	0	clickhouse	4	24.4295	498
+126	12	stats	0	tracestore	5	38.4298	498
+126	12	stats	0	clickhouse	5	31.4554	498
+126	12	sessions	0	tracestore	1	23.9768	1151
+126	12	sessions	0	clickhouse	1	17.8106	1151
+126	12	sessions	0	tracestore	2	26.1700	1151
+126	12	sessions	0	clickhouse	2	20.5863	1151
+126	12	sessions	0	tracestore	3	26.4888	1151
+126	12	sessions	0	clickhouse	3	16.1126	1151
+126	12	sessions	0	tracestore	4	22.6354	1151
+126	12	sessions	0	clickhouse	4	17.7577	1151
+126	12	sessions	0	tracestore	5	25.3218	1151
+126	12	sessions	0	clickhouse	5	17.7046	1151
+small parts merged	12	trace	0	tracestore	1	6.6680	2365
+small parts merged	12	trace	0	clickhouse	1	6.5538	2365
+small parts merged	12	trace	0	tracestore	2	6.4961	2365
+small parts merged	12	trace	0	clickhouse	2	6.5677	2365
+small parts merged	12	trace	0	tracestore	3	6.6620	2365
+small parts merged	12	trace	0	clickhouse	3	6.2669	2365
+small parts merged	12	trace	0	tracestore	4	6.7722	2365
+small parts merged	12	trace	0	clickhouse	4	6.3822	2365
+small parts merged	12	trace	0	tracestore	5	6.5705	2365
+small parts merged	12	trace	0	clickhouse	5	6.3518	2365
+small parts merged	12	trace	1	tracestore	1	6.4663	4593
+small parts merged	12	trace	1	clickhouse	1	6.8496	4593
+small parts merged	12	trace	1	tracestore	2	6.8722	4593
+small parts merged	12	trace	1	clickhouse	2	6.0966	4593
+small parts merged	12	trace	1	tracestore	3	6.5684	4593
+small parts merged	12	trace	1	clickhouse	3	6.1838	4593
+small parts merged	12	trace	1	tracestore	4	6.7109	4593
+small parts merged	12	trace	1	clickhouse	4	6.0321	4593
+small parts merged	12	trace	1	tracestore	5	6.6144	4593
+small parts merged	12	trace	1	clickhouse	5	6.3479	4593
+small parts merged	12	trace	2	tracestore	1	6.9033	10517
+small parts merged	12	trace	2	clickhouse	1	6.5045	10517
+small parts merged	12	trace	2	tracestore	2	6.6756	10517
+small parts merged	12	trace	2	clickhouse	2	6.5821	10517
+small parts merged	12	trace	2	tracestore	3	6.6042	10517
+small parts merged	12	trace	2	clickhouse	3	6.4695	10517
+small parts merged	12	trace	2	tracestore	4	6.7630	10517
+small parts merged	12	trace	2	clickhouse	4	6.1227	10517
+small parts merged	12	trace	2	tracestore	5	6.8123	10517
+small parts merged	12	trace	2	clickhouse	5	6.1114	10517
+small parts merged	12	trace	3	tracestore	1	6.9839	3673
+small parts merged	12	trace	3	clickhouse	1	5.8631	3673
+small parts merged	12	trace	3	tracestore	2	6.7872	3673
+small parts merged	12	trace	3	clickhouse	2	5.9886	3673
+small parts merged	12	trace	3	tracestore	3	6.6588	3673
+small parts merged	12	trace	3	clickhouse	3	5.8502	3673
+small parts merged	12	trace	3	tracestore	4	6.7386	3673
+small parts merged	12	trace	3	clickhouse	4	5.5024	3673
+small parts merged	12	trace	3	tracestore	5	7.0440	3673
+small parts merged	12	trace	3	clickhouse	5	5.4073	3673
+small parts merged	12	trace	4	tracestore	1	6.8334	9391
+small parts merged	12	trace	4	clickhouse	1	5.7949	9391
+small parts merged	12	trace	4	tracestore	2	6.9678	9391
+small parts merged	12	trace	4	clickhouse	2	5.6188	9391
+small parts merged	12	trace	4	tracestore	3	6.5487	9391
+small parts merged	12	trace	4	clickhouse	3	5.9916	9391
+small parts merged	12	trace	4	tracestore	4	6.5955	9391
+small parts merged	12	trace	4	clickhouse	4	5.9608	9391
+small parts merged	12	trace	4	tracestore	5	6.6738	9391
+small parts merged	12	trace	4	clickhouse	5	5.8936	9391
+small parts merged	12	trace	5	tracestore	1	7.2323	21171
+small parts merged	12	trace	5	clickhouse	1	5.7568	21171
+small parts merged	12	trace	5	tracestore	2	6.6894	21171
+small parts merged	12	trace	5	clickhouse	2	5.8040	21171
+small parts merged	12	trace	5	tracestore	3	7.0997	21171
+small parts merged	12	trace	5	clickhouse	3	6.1980	21171
+small parts merged	12	trace	5	tracestore	4	6.9390	21171
+small parts merged	12	trace	5	clickhouse	4	5.7998	21171
+small parts merged	12	trace	5	tracestore	5	6.6954	21171
+small parts merged	12	trace	5	clickhouse	5	6.9876	21171
+small parts merged	12	full	0	tracestore	1	12.8663	372364
+small parts merged	12	full	0	clickhouse	1	12.3334	372364
+small parts merged	12	full	0	tracestore	2	12.7413	372364
+small parts merged	12	full	0	clickhouse	2	12.9011	372364
+small parts merged	12	full	0	tracestore	3	12.6708	372364
+small parts merged	12	full	0	clickhouse	3	13.9845	372364
+small parts merged	12	full	0	tracestore	4	12.5461	372364
+small parts merged	12	full	0	clickhouse	4	14.1850	372364
+small parts merged	12	full	0	tracestore	5	12.4279	372364
+small parts merged	12	full	0	clickhouse	5	13.8236	372364
+small parts merged	12	full	1	tracestore	1	11.7018	94891
+small parts merged	12	full	1	clickhouse	1	15.0654	94891
+small parts merged	12	full	1	tracestore	2	11.3499	94891
+small parts merged	12	full	1	clickhouse	2	13.3190	94891
+small parts merged	12	full	1	tracestore	3	10.5860	94891
+small parts merged	12	full	1	clickhouse	3	13.3297	94891
+small parts merged	12	full	1	tracestore	4	11.0519	94891
+small parts merged	12	full	1	clickhouse	4	16.4378	94891
+small parts merged	12	full	1	tracestore	5	11.6189	94891
+small parts merged	12	full	1	clickhouse	5	12.6168	94891
+small parts merged	12	full	2	tracestore	1	15.4616	1266472
+small parts merged	12	full	2	clickhouse	1	15.7291	1266472
+small parts merged	12	full	2	tracestore	2	15.5897	1266472
+small parts merged	12	full	2	clickhouse	2	15.5313	1266472
+small parts merged	12	full	2	tracestore	3	14.3761	1266472
+small parts merged	12	full	2	clickhouse	3	15.4408	1266472
+small parts merged	12	full	2	tracestore	4	15.7824	1266472
+small parts merged	12	full	2	clickhouse	4	15.3853	1266472
+small parts merged	12	full	2	tracestore	5	14.4087	1266472
+small parts merged	12	full	2	clickhouse	5	15.8471	1266472
+small parts merged	12	full	3	tracestore	1	11.3389	112115
+small parts merged	12	full	3	clickhouse	1	10.5088	112115
+small parts merged	12	full	3	tracestore	2	10.2765	112115
+small parts merged	12	full	3	clickhouse	2	10.2544	112115
+small parts merged	12	full	3	tracestore	3	11.8737	112115
+small parts merged	12	full	3	clickhouse	3	10.0671	112115
+small parts merged	12	full	3	tracestore	4	11.9462	112115
+small parts merged	12	full	3	clickhouse	4	9.9254	112115
+small parts merged	12	full	3	tracestore	5	10.5056	112115
+small parts merged	12	full	3	clickhouse	5	10.5208	112115
+small parts merged	12	full	4	tracestore	1	11.4955	436653
+small parts merged	12	full	4	clickhouse	1	17.6685	436653
+small parts merged	12	full	4	tracestore	2	11.8145	436653
+small parts merged	12	full	4	clickhouse	2	18.2485	436653
+small parts merged	12	full	4	tracestore	3	11.8006	436653
+small parts merged	12	full	4	clickhouse	3	12.8403	436653
+small parts merged	12	full	4	tracestore	4	12.0611	436653
+small parts merged	12	full	4	clickhouse	4	12.3889	436653
+small parts merged	12	full	4	tracestore	5	11.4921	436653
+small parts merged	12	full	4	clickhouse	5	12.7963	436653
+small parts merged	12	full	5	tracestore	1	56.3652	11635953
+small parts merged	12	full	5	clickhouse	1	29.9528	11635953
+small parts merged	12	full	5	tracestore	2	56.5845	11635953
+small parts merged	12	full	5	clickhouse	2	26.2296	11635953
+small parts merged	12	full	5	tracestore	3	58.4510	11635953
+small parts merged	12	full	5	clickhouse	3	25.5461	11635953
+small parts merged	12	full	5	tracestore	4	44.7689	11635953
+small parts merged	12	full	5	clickhouse	4	24.7861	11635953
+small parts merged	12	full	5	tracestore	5	60.2502	11635953
+small parts merged	12	full	5	clickhouse	5	26.2032	11635953
+small parts merged	12	window	0	tracestore	1	5.6351	65
+small parts merged	12	window	0	clickhouse	1	5.1833	65
+small parts merged	12	window	0	tracestore	2	5.4595	65
+small parts merged	12	window	0	clickhouse	2	5.1437	65
+small parts merged	12	window	0	tracestore	3	5.5310	65
+small parts merged	12	window	0	clickhouse	3	5.1185	65
+small parts merged	12	window	0	tracestore	4	5.5074	65
+small parts merged	12	window	0	clickhouse	4	5.1637	65
+small parts merged	12	window	0	tracestore	5	5.5208	65
+small parts merged	12	window	0	clickhouse	5	4.9231	65
+small parts merged	12	stats	0	tracestore	1	41.4309	498
+small parts merged	12	stats	0	clickhouse	1	32.2449	498
+small parts merged	12	stats	0	tracestore	2	36.6349	498
+small parts merged	12	stats	0	clickhouse	2	30.8910	498
+small parts merged	12	stats	0	tracestore	3	39.1043	498
+small parts merged	12	stats	0	clickhouse	3	23.5971	498
+small parts merged	12	stats	0	tracestore	4	35.8280	498
+small parts merged	12	stats	0	clickhouse	4	24.9395	498
+small parts merged	12	stats	0	tracestore	5	36.7634	498
+small parts merged	12	stats	0	clickhouse	5	23.6199	498
+small parts merged	12	sessions	0	tracestore	1	28.7369	1151
+small parts merged	12	sessions	0	clickhouse	1	23.6394	1151
+small parts merged	12	sessions	0	tracestore	2	28.5221	1151
+small parts merged	12	sessions	0	clickhouse	2	21.0308	1151
+small parts merged	12	sessions	0	tracestore	3	28.5525	1151
+small parts merged	12	sessions	0	clickhouse	3	21.7700	1151
+small parts merged	12	sessions	0	tracestore	4	27.6246	1151
+small parts merged	12	sessions	0	clickhouse	4	23.0876	1151
+small parts merged	12	sessions	0	tracestore	5	29.2911	1151
+small parts merged	12	sessions	0	clickhouse	5	23.2125	1151
+all merged	2	trace	0	tracestore	1	5.4263	2365
+all merged	2	trace	0	clickhouse	1	5.3379	2365
+all merged	2	trace	0	tracestore	2	5.1312	2365
+all merged	2	trace	0	clickhouse	2	5.9104	2365
+all merged	2	trace	0	tracestore	3	5.3947	2365
+all merged	2	trace	0	clickhouse	3	5.3036	2365
+all merged	2	trace	0	tracestore	4	5.2412	2365
+all merged	2	trace	0	clickhouse	4	5.0218	2365
+all merged	2	trace	0	tracestore	5	5.2064	2365
+all merged	2	trace	0	clickhouse	5	5.3182	2365
+all merged	2	trace	1	tracestore	1	5.2488	4593
+all merged	2	trace	1	clickhouse	1	4.9965	4593
+all merged	2	trace	1	tracestore	2	4.8754	4593
+all merged	2	trace	1	clickhouse	2	4.5998	4593
+all merged	2	trace	1	tracestore	3	4.9431	4593
+all merged	2	trace	1	clickhouse	3	4.5607	4593
+all merged	2	trace	1	tracestore	4	4.9215	4593
+all merged	2	trace	1	clickhouse	4	4.5741	4593
+all merged	2	trace	1	tracestore	5	4.8711	4593
+all merged	2	trace	1	clickhouse	5	4.7802	4593
+all merged	2	trace	2	tracestore	1	6.1475	10517
+all merged	2	trace	2	clickhouse	1	4.8898	10517
+all merged	2	trace	2	tracestore	2	6.4484	10517
+all merged	2	trace	2	clickhouse	2	4.8655	10517
+all merged	2	trace	2	tracestore	3	6.2682	10517
+all merged	2	trace	2	clickhouse	3	4.9839	10517
+all merged	2	trace	2	tracestore	4	6.1371	10517
+all merged	2	trace	2	clickhouse	4	5.0905	10517
+all merged	2	trace	2	tracestore	5	6.6114	10517
+all merged	2	trace	2	clickhouse	5	5.0466	10517
+all merged	2	trace	3	tracestore	1	5.3584	3673
+all merged	2	trace	3	clickhouse	1	4.8155	3673
+all merged	2	trace	3	tracestore	2	5.6439	3673
+all merged	2	trace	3	clickhouse	2	4.7862	3673
+all merged	2	trace	3	tracestore	3	5.2879	3673
+all merged	2	trace	3	clickhouse	3	4.8753	3673
+all merged	2	trace	3	tracestore	4	5.2783	3673
+all merged	2	trace	3	clickhouse	4	4.8005	3673
+all merged	2	trace	3	tracestore	5	5.3321	3673
+all merged	2	trace	3	clickhouse	5	4.7238	3673
+all merged	2	trace	4	tracestore	1	5.0709	9391
+all merged	2	trace	4	clickhouse	1	4.5504	9391
+all merged	2	trace	4	tracestore	2	5.2369	9391
+all merged	2	trace	4	clickhouse	2	4.5675	9391
+all merged	2	trace	4	tracestore	3	5.1805	9391
+all merged	2	trace	4	clickhouse	3	4.6365	9391
+all merged	2	trace	4	tracestore	4	5.2612	9391
+all merged	2	trace	4	clickhouse	4	4.4630	9391
+all merged	2	trace	4	tracestore	5	5.0719	9391
+all merged	2	trace	4	clickhouse	5	4.8457	9391
+all merged	2	trace	5	tracestore	1	5.2879	21171
+all merged	2	trace	5	clickhouse	1	4.9520	21171
+all merged	2	trace	5	tracestore	2	5.2226	21171
+all merged	2	trace	5	clickhouse	2	4.7171	21171
+all merged	2	trace	5	tracestore	3	5.4275	21171
+all merged	2	trace	5	clickhouse	3	4.8120	21171
+all merged	2	trace	5	tracestore	4	5.4883	21171
+all merged	2	trace	5	clickhouse	4	4.7412	21171
+all merged	2	trace	5	tracestore	5	5.0199	21171
+all merged	2	trace	5	clickhouse	5	5.1065	21171
+all merged	2	full	0	tracestore	1	8.5704	372364
+all merged	2	full	0	clickhouse	1	12.1915	372364
+all merged	2	full	0	tracestore	2	8.3311	372364
+all merged	2	full	0	clickhouse	2	9.8752	372364
+all merged	2	full	0	tracestore	3	8.7338	372364
+all merged	2	full	0	clickhouse	3	10.7669	372364
+all merged	2	full	0	tracestore	4	8.4787	372364
+all merged	2	full	0	clickhouse	4	9.7113	372364
+all merged	2	full	0	tracestore	5	8.3554	372364
+all merged	2	full	0	clickhouse	5	9.6435	372364
+all merged	2	full	1	tracestore	1	7.2224	94891
+all merged	2	full	1	clickhouse	1	20.0649	94891
+all merged	2	full	1	tracestore	2	7.2451	94891
+all merged	2	full	1	clickhouse	2	28.2551	94891
+all merged	2	full	1	tracestore	3	7.3579	94891
+all merged	2	full	1	clickhouse	3	12.3576	94891
+all merged	2	full	1	tracestore	4	7.5020	94891
+all merged	2	full	1	clickhouse	4	11.4964	94891
+all merged	2	full	1	tracestore	5	8.7832	94891
+all merged	2	full	1	clickhouse	5	10.7695	94891
+all merged	2	full	2	tracestore	1	17.5309	1266472
+all merged	2	full	2	clickhouse	1	11.2205	1266472
+all merged	2	full	2	tracestore	2	16.4217	1266472
+all merged	2	full	2	clickhouse	2	11.4024	1266472
+all merged	2	full	2	tracestore	3	16.7504	1266472
+all merged	2	full	2	clickhouse	3	11.3375	1266472
+all merged	2	full	2	tracestore	4	14.5605	1266472
+all merged	2	full	2	clickhouse	4	11.2879	1266472
+all merged	2	full	2	tracestore	5	14.5125	1266472
+all merged	2	full	2	clickhouse	5	11.3041	1266472
+all merged	2	full	3	tracestore	1	8.2807	112115
+all merged	2	full	3	clickhouse	1	11.7921	112115
+all merged	2	full	3	tracestore	2	8.2419	112115
+all merged	2	full	3	clickhouse	2	10.2117	112115
+all merged	2	full	3	tracestore	3	9.7151	112115
+all merged	2	full	3	clickhouse	3	9.6919	112115
+all merged	2	full	3	tracestore	4	7.6026	112115
+all merged	2	full	3	clickhouse	4	9.7729	112115
+all merged	2	full	3	tracestore	5	8.3136	112115
+all merged	2	full	3	clickhouse	5	11.3541	112115
+all merged	2	full	4	tracestore	1	9.5588	436653
+all merged	2	full	4	clickhouse	1	9.8481	436653
+all merged	2	full	4	tracestore	2	8.9456	436653
+all merged	2	full	4	clickhouse	2	10.7193	436653
+all merged	2	full	4	tracestore	3	9.2833	436653
+all merged	2	full	4	clickhouse	3	10.4714	436653
+all merged	2	full	4	tracestore	4	9.3009	436653
+all merged	2	full	4	clickhouse	4	9.9787	436653
+all merged	2	full	4	tracestore	5	9.8664	436653
+all merged	2	full	4	clickhouse	5	10.0788	436653
+all merged	2	full	5	tracestore	1	41.9715	11635953
+all merged	2	full	5	clickhouse	1	27.9361	11635953
+all merged	2	full	5	tracestore	2	42.5739	11635953
+all merged	2	full	5	clickhouse	2	36.3501	11635953
+all merged	2	full	5	tracestore	3	41.7823	11635953
+all merged	2	full	5	clickhouse	3	23.2245	11635953
+all merged	2	full	5	tracestore	4	42.3324	11635953
+all merged	2	full	5	clickhouse	4	22.8534	11635953
+all merged	2	full	5	tracestore	5	42.1072	11635953
+all merged	2	full	5	clickhouse	5	22.7169	11635953
+all merged	2	window	0	tracestore	1	4.7922	65
+all merged	2	window	0	clickhouse	1	4.4893	65
+all merged	2	window	0	tracestore	2	4.8080	65
+all merged	2	window	0	clickhouse	2	4.9319	65
+all merged	2	window	0	tracestore	3	4.9018	65
+all merged	2	window	0	clickhouse	3	4.8711	65
+all merged	2	window	0	tracestore	4	4.9014	65
+all merged	2	window	0	clickhouse	4	4.8013	65
+all merged	2	window	0	tracestore	5	5.3437	65
+all merged	2	window	0	clickhouse	5	5.0358	65
+all merged	2	stats	0	tracestore	1	36.9919	498
+all merged	2	stats	0	clickhouse	1	23.8607	498
+all merged	2	stats	0	tracestore	2	36.4471	498
+all merged	2	stats	0	clickhouse	2	23.5490	498
+all merged	2	stats	0	tracestore	3	34.5136	498
+all merged	2	stats	0	clickhouse	3	34.1502	498
+all merged	2	stats	0	tracestore	4	44.2516	498
+all merged	2	stats	0	clickhouse	4	33.4169	498
+all merged	2	stats	0	tracestore	5	42.3138	498
+all merged	2	stats	0	clickhouse	5	24.5119	498
+all merged	2	sessions	0	tracestore	1	22.6278	1151
+all merged	2	sessions	0	clickhouse	1	16.0314	1151
+all merged	2	sessions	0	tracestore	2	20.0284	1151
+all merged	2	sessions	0	clickhouse	2	21.5695	1151
+all merged	2	sessions	0	tracestore	3	20.9631	1151
+all merged	2	sessions	0	clickhouse	3	20.4498	1151
+all merged	2	sessions	0	tracestore	4	21.1791	1151
+all merged	2	sessions	0	clickhouse	4	17.6437	1151
+all merged	2	sessions	0	tracestore	5	21.1159	1151
+all merged	2	sessions	0	clickhouse	5	20.7756	1151
