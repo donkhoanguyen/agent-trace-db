@@ -1,0 +1,8 @@
+check	draw_1	draw_2	of_each
+Followed the right file	40	40	40
+Told project files from files the agent made	40	38	40
+Found the right next look	40	40	40
+Quick look: the change was in view	16	18	20
+Quick look: it exposed a broken or missing change	4	5	20
+Quick look: the file had not changed at all	1	2	20
+Old pattern: right group for the session	22	22	24
