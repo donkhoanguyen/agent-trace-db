@@ -1,4 +1,4 @@
-agent_program	model	exact_repeats	sessions	in_stage2_679	earlier_result_visible	same_response	visible_and_same_result
+agent_program	model	exact_repeats	sessions	in_first_study_679	earlier_result_visible	same_response	visible_and_same_result
 claude_code	Kimi-K2.5	4	3	0	1	0	1
 claude_code	gemini-3-pro-preview	206	53	202	206	0	202
 openai_solo	Kimi-K2.5	4	4	0	0	0	0

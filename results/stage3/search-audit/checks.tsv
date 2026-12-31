@@ -10,10 +10,10 @@ order_method_several	0
 order_method_none	7
 order_method_repeats_right	71
 order_method_repeats_not_right	0
-stage2_679_calls	679
-stage2_679_sessions	140
-stage2_679_tasks	76
-stage2_679_linked_to_one_decision	667
+first_study_679_calls	679
+first_study_679_sessions	140
+first_study_679_tasks	76
+first_study_679_linked_to_one_decision	667
 prompts_with_more_copies_than_earlier_calls	0
 median_letters_and_digits_after_earlier_result	26085
 token_check_decisions	625

@@ -38,7 +38,7 @@ class Store:
 
 
 def prepare(store, work, files):
-    """Load the source rows, then apply the unchanged Stage 2 rules to them."""
+    """Load the source rows, then apply the unchanged first-study rules to them."""
     store.run((HERE / 'extract.sql').read_text(), f'--param_files={files}', '--max_block_size=10')
     for name in ['calls', 'sessions']:
         store.run((FLOWS / f'{name}.sql').read_text(), '--param_table=spans_trace', output=f'{work}/{name}.native')
@@ -298,7 +298,7 @@ def report(out, rows, kept, checks, totals, many, store):
     sessions = lambda some: len({r['session'] for r in some})
     tasks = lambda some: len({r['task'] for r in some})
 
-    # Every search the Stage 2 study called a repeat, plus the ones it missed.
+    # Every search the first study called a repeat, plus the ones it missed.
     lines = []
     for reason in sorted({r['old_reason'] for r in rows}):
         for kind, test in [('exact_repeat', lambda r: r['earlier']),
@@ -307,10 +307,10 @@ def report(out, rows, kept, checks, totals, many, store):
             some = [r for r in rows if r['old_reason'] == reason and test(r)]
             if some:
                 lines.append([reason, kind, len(some), sessions(some)])
-    table(out / 'reconcile.tsv', ['stage2_reason', 'after_recovering_arguments', 'calls', 'sessions'], lines)
+    table(out / 'reconcile.tsv', ['first_study_reason', 'after_recovering_arguments', 'calls', 'sessions'], lines)
 
     lines = []
-    for scope, some in [('stage2_679', old), ('all_exact_repeats', real)]:
+    for scope, some in [('first_study_679', old), ('all_exact_repeats', real)]:
         for sight in sorted({r['sight'] for r in some}):
             part = [r for r in some if r['sight'] == sight]
             low, high = interval(some, lambda r: r['sight'] == sight)
@@ -323,7 +323,7 @@ def report(out, rows, kept, checks, totals, many, store):
         lines.append([harness, model, len(part), sessions(part), sum(r['old_reason'] == 'same_result_no_change' for r in part),
                       len(seen), sum(r['sight'] == 'same_response' for r in part),
                       sum(r['outcome'] == 'same' for r in seen)])
-    table(out / 'programs.tsv', ['agent_program', 'model', 'exact_repeats', 'sessions', 'in_stage2_679',
+    table(out / 'programs.tsv', ['agent_program', 'model', 'exact_repeats', 'sessions', 'in_first_study_679',
                                  'earlier_result_visible', 'same_response', 'visible_and_same_result'], lines)
 
     lines = []
@@ -340,7 +340,7 @@ def report(out, rows, kept, checks, totals, many, store):
             pick = lambda some: sum(field in r and low <= r[field] <= high for r in some)
             lines.append([field, f'{low}' if low == high else f'{low}+' if high == 10**9 else f'{low}-{high}',
                           pick(old), pick(seen_old)])
-    table(out / 'between.tsv', ['measure', 'range', 'stage2_679', 'earlier_result_visible'], lines)
+    table(out / 'between.tsv', ['measure', 'range', 'first_study_679', 'earlier_result_visible'], lines)
 
     # Size of the proposed change. It fires when the earlier result is wholly visible.
     fires = [r for r in real if r['sight'] == 'full']
@@ -389,8 +389,8 @@ def report(out, rows, kept, checks, totals, many, store):
     table(out / 'checks.tsv', ['check', 'value'], [
         *[[k, totals[k]] for k in sorted(totals)],
         *[[f'order_method_{k}', checks[k]] for k in ['one_right', 'one_wrong', 'several', 'none', 'repeats_right', 'repeats_not_right']],
-        ['stage2_679_calls', len(old)], ['stage2_679_sessions', sessions(old)], ['stage2_679_tasks', tasks(old)],
-        ['stage2_679_linked_to_one_decision', len(linked)],
+        ['first_study_679_calls', len(old)], ['first_study_679_sessions', sessions(old)], ['first_study_679_tasks', tasks(old)],
+        ['first_study_679_linked_to_one_decision', len(linked)],
         ['prompts_with_more_copies_than_earlier_calls', sum(r.get('leak', False) for r in fires)],
         ['median_letters_and_digits_after_earlier_result', round(statistics.median(after)) if after else ''],
         *tokens,

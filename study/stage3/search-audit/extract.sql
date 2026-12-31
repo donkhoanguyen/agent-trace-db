@@ -1,5 +1,5 @@
 -- Copy the BrowseCompPlus steps from the public Parquet files into a private work database.
--- Column names match sql/spans.sql so the Stage 2 workflow rules can read the same rows.
+-- Column names match sql/spans.sql so the first study's workflow rules can read the same rows.
 CREATE DATABASE tracedb ENGINE = Atomic;
 CREATE TABLE tracedb.spans_trace ENGINE = MergeTree ORDER BY (trace_id, start_time, span_id) AS
 SELECT
