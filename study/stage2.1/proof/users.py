@@ -6,6 +6,7 @@ import random
 import subprocess
 import sys
 from collections import Counter, defaultdict
+from pathlib import Path
 
 import lab
 import questions
@@ -65,6 +66,9 @@ def report(found, seconds):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--store', type=Path, default=lab.INPUT / 'store')
+    parser.add_argument('--lab', type=Path, default=lab.LAB, help='folder for the private server')
+    parser.add_argument('--copy-tables', action='store_true', help='copy the two shared tables before timing')
     parser.add_argument('--clients', type=int, nargs='+', default=[1, 4, 16, 64])
     parser.add_argument('--mixes', nargs='+', choices=MIXES, default=list(MIXES))
     parser.add_argument('--requests', type=int, default=800)
@@ -72,6 +76,10 @@ def main():
     parser.add_argument('--queries', type=int, nargs='+', default=[4], help='limits on simultaneous queries to try')
     parser.add_argument('--by-question', help='also write the times per question to this file')
     args = parser.parse_args()
+    lab.LAB = args.lab
+    if args.copy_tables:
+        with lab.clickhouse():
+            lab.copy_tables(['spans_trace', 'split_time'])
     out = csv.writer(sys.stdout, delimiter='\t', lineterminator='\n')
     out.writerow(FIELDS)
     each = defaultdict(list)
@@ -87,7 +95,7 @@ def main():
             for design in order[round_ % len(order):] + order[:round_ % len(order)]:
                 line, extra = designs[design]
                 start = lab.clickhouse if line is clickhouse_line else (
-                    lambda: lab.tracestore(lab.INPUT / 'store', '--queries', str(extra)))
+                    lambda: lab.tracestore(args.store, '--queries', str(extra)))
                 with start() as program:
                     lines = []
                     for name, params in requests:
