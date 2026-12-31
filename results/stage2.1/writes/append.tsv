@@ -45,187 +45,187 @@ tracestore	10000	2	295296870	1.0299	244240384
 tracestore	10000	3	168790746	0.7868	171225088
 tracestore	10000	4	382963565	1.2730	418172928
 tracestore	50000	0	2025758326	6.1532	733241344
-clickhouse	100	0	21384197	0.5484	
-clickhouse	100	1	21825082	9.8323	
-clickhouse	100	2	18608317	0.4721	
-clickhouse	100	3	18152944	0.4750	
-clickhouse	100	4	20320513	0.4588	
-clickhouse	100	5	22831239	0.4798	
-clickhouse	100	6	19836519	0.4454	
-clickhouse	100	7	19613811	0.3925	
-clickhouse	100	8	25283641	0.5070	
-clickhouse	100	9	23600751	0.4899	
-clickhouse	100	10	15155994	0.3846	
-clickhouse	100	11	19225344	0.4277	
-clickhouse	100	12	21165461	0.4370	
-clickhouse	100	13	20376378	0.4509	
-clickhouse	100	14	25028039	0.5058	
-clickhouse	100	15	18881923	0.4208	
-clickhouse	100	16	9283532	0.2948	
-clickhouse	100	17	6737003	0.2605	
-clickhouse	100	18	5392094	0.2537	
-clickhouse	100	19	11762889	0.3209	
-clickhouse	1000	0	57814398	0.9137	
-clickhouse	1000	1	70094214	1.0750	
-clickhouse	1000	2	62692778	0.9427	
-clickhouse	1000	3	50971148	0.7707	
-clickhouse	1000	4	35023398	0.5711	
-clickhouse	1000	5	30249407	0.5116	
-clickhouse	1000	6	26756767	0.5036	
-clickhouse	1000	7	20003227	0.4838	
-clickhouse	1000	8	22255209	0.4307	
-clickhouse	1000	9	21965969	0.4195	
-clickhouse	1000	10	41210102	0.7566	
-clickhouse	1000	11	173462760	2.3480	
-clickhouse	1000	12	123015459	1.5694	
-clickhouse	1000	13	141357723	2.3103	
-clickhouse	1000	14	129697401	1.7914	
-clickhouse	1000	15	79096753	1.0637	
-clickhouse	1000	16	83115441	1.0248	
-clickhouse	1000	17	70745905	0.8737	
-clickhouse	1000	18	58047956	0.7455	
-clickhouse	1000	19	78750361	1.0142	
-clickhouse	10000	0	689483539	6.8818	
-clickhouse	10000	1	145783800	1.4405	
-clickhouse	10000	2	295296870	3.0666	
-clickhouse	10000	3	168790746	1.5661	
-clickhouse	10000	4	382963565	4.3488	
-clickhouse	50000	0	2025758326	18.8376	
-clickhouse_no_sync	100	0	21384197	0.3801	
-clickhouse_no_sync	100	1	21825082	0.3558	
-clickhouse_no_sync	100	2	18608317	0.2664	
-clickhouse_no_sync	100	3	18152944	0.2556	
-clickhouse_no_sync	100	4	20320513	0.2776	
-clickhouse_no_sync	100	5	22831239	0.3002	
-clickhouse_no_sync	100	6	19836519	0.2691	
-clickhouse_no_sync	100	7	19613811	0.2910	
-clickhouse_no_sync	100	8	25283641	0.4249	
-clickhouse_no_sync	100	9	23600751	0.2973	
-clickhouse_no_sync	100	10	15155994	0.2790	
-clickhouse_no_sync	100	11	19225344	0.2294	
-clickhouse_no_sync	100	12	21165461	0.3538	
-clickhouse_no_sync	100	13	20376378	0.2592	
-clickhouse_no_sync	100	14	25028039	0.3616	
-clickhouse_no_sync	100	15	18881923	0.2406	
-clickhouse_no_sync	100	16	9283532	0.1268	
-clickhouse_no_sync	100	17	6737003	0.1584	
-clickhouse_no_sync	100	18	5392094	0.1557	
-clickhouse_no_sync	100	19	11762889	0.2279	
-clickhouse_no_sync	1000	0	57814398	0.7881	
-clickhouse_no_sync	1000	1	70094214	0.8670	
-clickhouse_no_sync	1000	2	62692778	0.7438	
-clickhouse_no_sync	1000	3	50971148	0.5878	
-clickhouse_no_sync	1000	4	35023398	0.4129	
-clickhouse_no_sync	1000	5	30249407	0.3684	
-clickhouse_no_sync	1000	6	26756767	0.3102	
-clickhouse_no_sync	1000	7	20003227	0.2409	
-clickhouse_no_sync	1000	8	22255209	0.2742	
-clickhouse_no_sync	1000	9	21965969	0.2626	
-clickhouse_no_sync	1000	10	41210102	0.5183	
-clickhouse_no_sync	1000	11	173462760	2.2403	
-clickhouse_no_sync	1000	12	123015459	1.4237	
-clickhouse_no_sync	1000	13	141357723	1.7217	
-clickhouse_no_sync	1000	14	129697401	1.4170	
-clickhouse_no_sync	1000	15	79096753	0.8632	
-clickhouse_no_sync	1000	16	83115441	0.8878	
-clickhouse_no_sync	1000	17	70745905	0.7426	
-clickhouse_no_sync	1000	18	58047956	0.5918	
-clickhouse_no_sync	1000	19	78750361	0.8554	
-clickhouse_no_sync	10000	0	689483539	6.7385	
-clickhouse_no_sync	10000	1	145783800	1.2629	
-clickhouse_no_sync	10000	2	295296870	2.8376	
-clickhouse_no_sync	10000	3	168790746	1.3407	
-clickhouse_no_sync	10000	4	382963565	4.0327	
-clickhouse_no_sync	50000	0	2025758326	18.0330	
-clickhouse_no_index	100	0	21384197	0.3311	
-clickhouse_no_index	100	1	21825082	0.3027	
-clickhouse_no_index	100	2	18608317	0.2497	
-clickhouse_no_index	100	3	18152944	0.2292	
-clickhouse_no_index	100	4	20320513	0.2562	
-clickhouse_no_index	100	5	22831239	0.2585	
-clickhouse_no_index	100	6	19836519	0.2571	
-clickhouse_no_index	100	7	19613811	0.2342	
-clickhouse_no_index	100	8	25283641	0.2581	
-clickhouse_no_index	100	9	23600751	0.2530	
-clickhouse_no_index	100	10	15155994	0.2479	
-clickhouse_no_index	100	11	19225344	0.2384	
-clickhouse_no_index	100	12	21165461	0.2551	
-clickhouse_no_index	100	13	20376378	0.2449	
-clickhouse_no_index	100	14	25028039	0.2746	
-clickhouse_no_index	100	15	18881923	0.4497	
-clickhouse_no_index	100	16	9283532	0.1039	
-clickhouse_no_index	100	17	6737003	0.1522	
-clickhouse_no_index	100	18	5392094	0.1362	
-clickhouse_no_index	100	19	11762889	0.2992	
-clickhouse_no_index	1000	0	57814398	0.4092	
-clickhouse_no_index	1000	1	70094214	0.4287	
-clickhouse_no_index	1000	2	62692778	0.3832	
-clickhouse_no_index	1000	3	50971148	0.3496	
-clickhouse_no_index	1000	4	35023398	0.3027	
-clickhouse_no_index	1000	5	30249407	0.2962	
-clickhouse_no_index	1000	6	26756767	0.2629	
-clickhouse_no_index	1000	7	20003227	0.2558	
-clickhouse_no_index	1000	8	22255209	0.2614	
-clickhouse_no_index	1000	9	21965969	0.2496	
-clickhouse_no_index	1000	10	41210102	0.3147	
-clickhouse_no_index	1000	11	173462760	7.6055	
-clickhouse_no_index	1000	12	123015459	0.6167	
-clickhouse_no_index	1000	13	141357723	0.6519	
-clickhouse_no_index	1000	14	129697401	0.5715	
-clickhouse_no_index	1000	15	79096753	0.4030	
-clickhouse_no_index	1000	16	83115441	0.3870	
-clickhouse_no_index	1000	17	70745905	0.3476	
-clickhouse_no_index	1000	18	58047956	0.3214	
-clickhouse_no_index	1000	19	78750361	0.3605	
-clickhouse_no_index	10000	0	689483539	2.0466	
-clickhouse_no_index	10000	1	145783800	0.5308	
-clickhouse_no_index	10000	2	295296870	1.0352	
-clickhouse_no_index	10000	3	168790746	0.6548	
-clickhouse_no_index	10000	4	382963565	1.2282	
-clickhouse_no_index	50000	0	2025758326	5.9205	
-clickhouse_no_index_no_sync	100	0	21384197	0.1181	
-clickhouse_no_index_no_sync	100	1	21825082	0.1689	
-clickhouse_no_index_no_sync	100	2	18608317	0.1312	
-clickhouse_no_index_no_sync	100	3	18152944	0.1285	
-clickhouse_no_index_no_sync	100	4	20320513	0.1377	
-clickhouse_no_index_no_sync	100	5	22831239	0.1470	
-clickhouse_no_index_no_sync	100	6	19836519	0.1485	
-clickhouse_no_index_no_sync	100	7	19613811	0.1343	
-clickhouse_no_index_no_sync	100	8	25283641	0.1647	
-clickhouse_no_index_no_sync	100	9	23600751	0.1471	
-clickhouse_no_index_no_sync	100	10	15155994	0.1262	
-clickhouse_no_index_no_sync	100	11	19225344	0.1224	
-clickhouse_no_index_no_sync	100	12	21165461	0.1343	
-clickhouse_no_index_no_sync	100	13	20376378	0.1472	
-clickhouse_no_index_no_sync	100	14	25028039	0.1629	
-clickhouse_no_index_no_sync	100	15	18881923	0.1348	
-clickhouse_no_index_no_sync	100	16	9283532	0.1019	
-clickhouse_no_index_no_sync	100	17	6737003	0.0909	
-clickhouse_no_index_no_sync	100	18	5392094	0.0824	
-clickhouse_no_index_no_sync	100	19	11762889	0.1002	
-clickhouse_no_index_no_sync	1000	0	57814398	0.2805	
-clickhouse_no_index_no_sync	1000	1	70094214	0.2301	
-clickhouse_no_index_no_sync	1000	2	62692778	0.2035	
-clickhouse_no_index_no_sync	1000	3	50971148	0.1528	
-clickhouse_no_index_no_sync	1000	4	35023398	0.1846	
-clickhouse_no_index_no_sync	1000	5	30249407	0.1717	
-clickhouse_no_index_no_sync	1000	6	26756767	0.1420	
-clickhouse_no_index_no_sync	1000	7	20003227	0.1347	
-clickhouse_no_index_no_sync	1000	8	22255209	0.1331	
-clickhouse_no_index_no_sync	1000	9	21965969	0.1384	
-clickhouse_no_index_no_sync	1000	10	41210102	0.1845	
-clickhouse_no_index_no_sync	1000	11	173462760	0.6212	
-clickhouse_no_index_no_sync	1000	12	123015459	0.3760	
-clickhouse_no_index_no_sync	1000	13	141357723	0.4266	
-clickhouse_no_index_no_sync	1000	14	129697401	0.3767	
-clickhouse_no_index_no_sync	1000	15	79096753	0.2568	
-clickhouse_no_index_no_sync	1000	16	83115441	0.1908	
-clickhouse_no_index_no_sync	1000	17	70745905	0.2282	
-clickhouse_no_index_no_sync	1000	18	58047956	0.1683	
-clickhouse_no_index_no_sync	1000	19	78750361	0.2572	
-clickhouse_no_index_no_sync	10000	0	689483539	1.6694	
-clickhouse_no_index_no_sync	10000	1	145783800	0.3570	
-clickhouse_no_index_no_sync	10000	2	295296870	0.9259	
-clickhouse_no_index_no_sync	10000	3	168790746	0.4692	
-clickhouse_no_index_no_sync	10000	4	382963565	1.0300	
-clickhouse_no_index_no_sync	50000	0	2025758326	4.0951	
+clickhouse	100	0	21384197	0.5484	NA
+clickhouse	100	1	21825082	9.8323	NA
+clickhouse	100	2	18608317	0.4721	NA
+clickhouse	100	3	18152944	0.4750	NA
+clickhouse	100	4	20320513	0.4588	NA
+clickhouse	100	5	22831239	0.4798	NA
+clickhouse	100	6	19836519	0.4454	NA
+clickhouse	100	7	19613811	0.3925	NA
+clickhouse	100	8	25283641	0.5070	NA
+clickhouse	100	9	23600751	0.4899	NA
+clickhouse	100	10	15155994	0.3846	NA
+clickhouse	100	11	19225344	0.4277	NA
+clickhouse	100	12	21165461	0.4370	NA
+clickhouse	100	13	20376378	0.4509	NA
+clickhouse	100	14	25028039	0.5058	NA
+clickhouse	100	15	18881923	0.4208	NA
+clickhouse	100	16	9283532	0.2948	NA
+clickhouse	100	17	6737003	0.2605	NA
+clickhouse	100	18	5392094	0.2537	NA
+clickhouse	100	19	11762889	0.3209	NA
+clickhouse	1000	0	57814398	0.9137	NA
+clickhouse	1000	1	70094214	1.0750	NA
+clickhouse	1000	2	62692778	0.9427	NA
+clickhouse	1000	3	50971148	0.7707	NA
+clickhouse	1000	4	35023398	0.5711	NA
+clickhouse	1000	5	30249407	0.5116	NA
+clickhouse	1000	6	26756767	0.5036	NA
+clickhouse	1000	7	20003227	0.4838	NA
+clickhouse	1000	8	22255209	0.4307	NA
+clickhouse	1000	9	21965969	0.4195	NA
+clickhouse	1000	10	41210102	0.7566	NA
+clickhouse	1000	11	173462760	2.3480	NA
+clickhouse	1000	12	123015459	1.5694	NA
+clickhouse	1000	13	141357723	2.3103	NA
+clickhouse	1000	14	129697401	1.7914	NA
+clickhouse	1000	15	79096753	1.0637	NA
+clickhouse	1000	16	83115441	1.0248	NA
+clickhouse	1000	17	70745905	0.8737	NA
+clickhouse	1000	18	58047956	0.7455	NA
+clickhouse	1000	19	78750361	1.0142	NA
+clickhouse	10000	0	689483539	6.8818	NA
+clickhouse	10000	1	145783800	1.4405	NA
+clickhouse	10000	2	295296870	3.0666	NA
+clickhouse	10000	3	168790746	1.5661	NA
+clickhouse	10000	4	382963565	4.3488	NA
+clickhouse	50000	0	2025758326	18.8376	NA
+clickhouse_no_sync	100	0	21384197	0.3801	NA
+clickhouse_no_sync	100	1	21825082	0.3558	NA
+clickhouse_no_sync	100	2	18608317	0.2664	NA
+clickhouse_no_sync	100	3	18152944	0.2556	NA
+clickhouse_no_sync	100	4	20320513	0.2776	NA
+clickhouse_no_sync	100	5	22831239	0.3002	NA
+clickhouse_no_sync	100	6	19836519	0.2691	NA
+clickhouse_no_sync	100	7	19613811	0.2910	NA
+clickhouse_no_sync	100	8	25283641	0.4249	NA
+clickhouse_no_sync	100	9	23600751	0.2973	NA
+clickhouse_no_sync	100	10	15155994	0.2790	NA
+clickhouse_no_sync	100	11	19225344	0.2294	NA
+clickhouse_no_sync	100	12	21165461	0.3538	NA
+clickhouse_no_sync	100	13	20376378	0.2592	NA
+clickhouse_no_sync	100	14	25028039	0.3616	NA
+clickhouse_no_sync	100	15	18881923	0.2406	NA
+clickhouse_no_sync	100	16	9283532	0.1268	NA
+clickhouse_no_sync	100	17	6737003	0.1584	NA
+clickhouse_no_sync	100	18	5392094	0.1557	NA
+clickhouse_no_sync	100	19	11762889	0.2279	NA
+clickhouse_no_sync	1000	0	57814398	0.7881	NA
+clickhouse_no_sync	1000	1	70094214	0.8670	NA
+clickhouse_no_sync	1000	2	62692778	0.7438	NA
+clickhouse_no_sync	1000	3	50971148	0.5878	NA
+clickhouse_no_sync	1000	4	35023398	0.4129	NA
+clickhouse_no_sync	1000	5	30249407	0.3684	NA
+clickhouse_no_sync	1000	6	26756767	0.3102	NA
+clickhouse_no_sync	1000	7	20003227	0.2409	NA
+clickhouse_no_sync	1000	8	22255209	0.2742	NA
+clickhouse_no_sync	1000	9	21965969	0.2626	NA
+clickhouse_no_sync	1000	10	41210102	0.5183	NA
+clickhouse_no_sync	1000	11	173462760	2.2403	NA
+clickhouse_no_sync	1000	12	123015459	1.4237	NA
+clickhouse_no_sync	1000	13	141357723	1.7217	NA
+clickhouse_no_sync	1000	14	129697401	1.4170	NA
+clickhouse_no_sync	1000	15	79096753	0.8632	NA
+clickhouse_no_sync	1000	16	83115441	0.8878	NA
+clickhouse_no_sync	1000	17	70745905	0.7426	NA
+clickhouse_no_sync	1000	18	58047956	0.5918	NA
+clickhouse_no_sync	1000	19	78750361	0.8554	NA
+clickhouse_no_sync	10000	0	689483539	6.7385	NA
+clickhouse_no_sync	10000	1	145783800	1.2629	NA
+clickhouse_no_sync	10000	2	295296870	2.8376	NA
+clickhouse_no_sync	10000	3	168790746	1.3407	NA
+clickhouse_no_sync	10000	4	382963565	4.0327	NA
+clickhouse_no_sync	50000	0	2025758326	18.0330	NA
+clickhouse_no_index	100	0	21384197	0.3311	NA
+clickhouse_no_index	100	1	21825082	0.3027	NA
+clickhouse_no_index	100	2	18608317	0.2497	NA
+clickhouse_no_index	100	3	18152944	0.2292	NA
+clickhouse_no_index	100	4	20320513	0.2562	NA
+clickhouse_no_index	100	5	22831239	0.2585	NA
+clickhouse_no_index	100	6	19836519	0.2571	NA
+clickhouse_no_index	100	7	19613811	0.2342	NA
+clickhouse_no_index	100	8	25283641	0.2581	NA
+clickhouse_no_index	100	9	23600751	0.2530	NA
+clickhouse_no_index	100	10	15155994	0.2479	NA
+clickhouse_no_index	100	11	19225344	0.2384	NA
+clickhouse_no_index	100	12	21165461	0.2551	NA
+clickhouse_no_index	100	13	20376378	0.2449	NA
+clickhouse_no_index	100	14	25028039	0.2746	NA
+clickhouse_no_index	100	15	18881923	0.4497	NA
+clickhouse_no_index	100	16	9283532	0.1039	NA
+clickhouse_no_index	100	17	6737003	0.1522	NA
+clickhouse_no_index	100	18	5392094	0.1362	NA
+clickhouse_no_index	100	19	11762889	0.2992	NA
+clickhouse_no_index	1000	0	57814398	0.4092	NA
+clickhouse_no_index	1000	1	70094214	0.4287	NA
+clickhouse_no_index	1000	2	62692778	0.3832	NA
+clickhouse_no_index	1000	3	50971148	0.3496	NA
+clickhouse_no_index	1000	4	35023398	0.3027	NA
+clickhouse_no_index	1000	5	30249407	0.2962	NA
+clickhouse_no_index	1000	6	26756767	0.2629	NA
+clickhouse_no_index	1000	7	20003227	0.2558	NA
+clickhouse_no_index	1000	8	22255209	0.2614	NA
+clickhouse_no_index	1000	9	21965969	0.2496	NA
+clickhouse_no_index	1000	10	41210102	0.3147	NA
+clickhouse_no_index	1000	11	173462760	7.6055	NA
+clickhouse_no_index	1000	12	123015459	0.6167	NA
+clickhouse_no_index	1000	13	141357723	0.6519	NA
+clickhouse_no_index	1000	14	129697401	0.5715	NA
+clickhouse_no_index	1000	15	79096753	0.4030	NA
+clickhouse_no_index	1000	16	83115441	0.3870	NA
+clickhouse_no_index	1000	17	70745905	0.3476	NA
+clickhouse_no_index	1000	18	58047956	0.3214	NA
+clickhouse_no_index	1000	19	78750361	0.3605	NA
+clickhouse_no_index	10000	0	689483539	2.0466	NA
+clickhouse_no_index	10000	1	145783800	0.5308	NA
+clickhouse_no_index	10000	2	295296870	1.0352	NA
+clickhouse_no_index	10000	3	168790746	0.6548	NA
+clickhouse_no_index	10000	4	382963565	1.2282	NA
+clickhouse_no_index	50000	0	2025758326	5.9205	NA
+clickhouse_no_index_no_sync	100	0	21384197	0.1181	NA
+clickhouse_no_index_no_sync	100	1	21825082	0.1689	NA
+clickhouse_no_index_no_sync	100	2	18608317	0.1312	NA
+clickhouse_no_index_no_sync	100	3	18152944	0.1285	NA
+clickhouse_no_index_no_sync	100	4	20320513	0.1377	NA
+clickhouse_no_index_no_sync	100	5	22831239	0.1470	NA
+clickhouse_no_index_no_sync	100	6	19836519	0.1485	NA
+clickhouse_no_index_no_sync	100	7	19613811	0.1343	NA
+clickhouse_no_index_no_sync	100	8	25283641	0.1647	NA
+clickhouse_no_index_no_sync	100	9	23600751	0.1471	NA
+clickhouse_no_index_no_sync	100	10	15155994	0.1262	NA
+clickhouse_no_index_no_sync	100	11	19225344	0.1224	NA
+clickhouse_no_index_no_sync	100	12	21165461	0.1343	NA
+clickhouse_no_index_no_sync	100	13	20376378	0.1472	NA
+clickhouse_no_index_no_sync	100	14	25028039	0.1629	NA
+clickhouse_no_index_no_sync	100	15	18881923	0.1348	NA
+clickhouse_no_index_no_sync	100	16	9283532	0.1019	NA
+clickhouse_no_index_no_sync	100	17	6737003	0.0909	NA
+clickhouse_no_index_no_sync	100	18	5392094	0.0824	NA
+clickhouse_no_index_no_sync	100	19	11762889	0.1002	NA
+clickhouse_no_index_no_sync	1000	0	57814398	0.2805	NA
+clickhouse_no_index_no_sync	1000	1	70094214	0.2301	NA
+clickhouse_no_index_no_sync	1000	2	62692778	0.2035	NA
+clickhouse_no_index_no_sync	1000	3	50971148	0.1528	NA
+clickhouse_no_index_no_sync	1000	4	35023398	0.1846	NA
+clickhouse_no_index_no_sync	1000	5	30249407	0.1717	NA
+clickhouse_no_index_no_sync	1000	6	26756767	0.1420	NA
+clickhouse_no_index_no_sync	1000	7	20003227	0.1347	NA
+clickhouse_no_index_no_sync	1000	8	22255209	0.1331	NA
+clickhouse_no_index_no_sync	1000	9	21965969	0.1384	NA
+clickhouse_no_index_no_sync	1000	10	41210102	0.1845	NA
+clickhouse_no_index_no_sync	1000	11	173462760	0.6212	NA
+clickhouse_no_index_no_sync	1000	12	123015459	0.3760	NA
+clickhouse_no_index_no_sync	1000	13	141357723	0.4266	NA
+clickhouse_no_index_no_sync	1000	14	129697401	0.3767	NA
+clickhouse_no_index_no_sync	1000	15	79096753	0.2568	NA
+clickhouse_no_index_no_sync	1000	16	83115441	0.1908	NA
+clickhouse_no_index_no_sync	1000	17	70745905	0.2282	NA
+clickhouse_no_index_no_sync	1000	18	58047956	0.1683	NA
+clickhouse_no_index_no_sync	1000	19	78750361	0.2572	NA
+clickhouse_no_index_no_sync	10000	0	689483539	1.6694	NA
+clickhouse_no_index_no_sync	10000	1	145783800	0.3570	NA
+clickhouse_no_index_no_sync	10000	2	295296870	0.9259	NA
+clickhouse_no_index_no_sync	10000	3	168790746	0.4692	NA
+clickhouse_no_index_no_sync	10000	4	382963565	1.0300	NA
+clickhouse_no_index_no_sync	50000	0	2025758326	4.0951	NA

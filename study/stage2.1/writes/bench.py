@@ -265,7 +265,7 @@ def append(test):
             full, small = test.fill('append', index, sync)
             for count, _ in SIZES:
                 for i, (path, steps, text) in enumerate(batches(test, f'size{count}')):
-                    write(name, count, i, text, test.insert(full, path), '')
+                    write(name, count, i, text, test.insert(full, path), 'NA')
                 for table in (full, small):
                     assert test.http.run(keys.format(table), {}).digest == expected[count]
     test.drop('append')
@@ -301,7 +301,7 @@ def grow(test):
             text, seconds, memory, _ = test.run(store, 'append', '--from', files[i])
             writes('tracestore', i, seconds, json.loads(text)['parts'], size(store), memory)
             seconds = test.insert(full, files[i])
-            writes('clickhouse', i, seconds, *test.disk('grow'), '')
+            writes('clickhouse', i, seconds, *test.disk('grow'), 'NA')
     engine.close()  # Hard links in the copy share reader locks with the original.
     metadata = test.data / 'iceberg/iceberg_trace/metadata/v2.metadata.json'
     print(test.run(store, 'verify', '--from', metadata)[0])
@@ -333,7 +333,7 @@ def grow(test):
             test.ch(f'OPTIMIZE TABLE tracedb.{table} FINAL')
         seconds = time.perf_counter() - start
     # `after` leaves out the old files. ClickHouse deletes them some minutes later.
-    merges('clickhouse', 'all parts', seconds, before, peak.bytes, test.disk('grow')[1], '')
+    merges('clickhouse', 'all parts', seconds, before, peak.bytes, test.disk('grow')[1], 'NA')
     ask(test, engine, full, small, chosen, 5, times, 'all merged', test.disk('grow')[0])
     engine.close()
     print(test.run(store, 'verify', '--from', metadata)[0])
