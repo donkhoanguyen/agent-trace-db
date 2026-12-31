@@ -1,0 +1,7 @@
+{
+  "run": "run_id",
+  "order": ["step"],
+  "shared": "message",
+  "summary": ["model", "run_id", "step", "role"],
+  "long_text": ["message"]
+}

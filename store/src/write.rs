@@ -18,7 +18,7 @@ use crate::storage::batch::{Batch, Shape, only};
 use crate::storage::parts::PartList;
 use crate::storage::pieces::PieceFile;
 use crate::storage::publish::{Cleaned, Writer, hold, lock_compact, new_folder};
-use crate::storage::{Manifest, PIECES, Rows, build_rows, steps_schema};
+use crate::storage::{INPUT, Layout, Manifest, PIECES, Rows, build_rows, steps_schema};
 use crate::tables::{self, compare};
 
 /// Read this many pieces at a time during a merge.
@@ -65,11 +65,20 @@ impl Source {
 
     pub async fn read(&self, shape: &Shape, shared: bool) -> Result<Batch> {
         // Inputs are long, so read few rows at a time.
-        let ctx = tables::session_with_batch(256);
+        let ctx = tables::session_with_batch(256)?;
         let table = tables::files(&ctx, &self.files).await?;
         let rows = ctx.read_table(table)?.execute_stream().await?;
         Batch::read(rows.map(|batch| Ok(batch?)), shape, shared).await
     }
+}
+
+/// The keys below are written into the queries, so refuse other layouts for now.
+fn usual_layout(list: &PartList) -> Result<()> {
+    ensure!(
+        list.parts[0].manifest.layout == Layout::default(),
+        "This store has its own column layout. We can only add to stores with the usual one"
+    );
+    Ok(())
 }
 
 #[derive(Debug, Serialize)]
@@ -88,6 +97,7 @@ pub struct Appended {
 /// If any field differs, nothing is added.
 pub async fn append(store: &Path, source: &Source) -> Result<Appended> {
     let mut writer = Writer::open(store).await?;
+    usual_layout(&writer.list)?;
     let shared = writer.list.shared_messages();
     let shape = Shape::read(&writer.list.folders(store)[0].join("steps.parquet"))?;
     let mut batch = source.read(&shape, shared).await?;
@@ -219,6 +229,7 @@ pub async fn compact(store: &Path, below: Option<u64>) -> Result<Compacted> {
     // Appends only add parts, and we are the only merge. So the parts that we read now
     // are still in the list when we publish.
     let (list, held) = hold(store, |_| false)?;
+    usual_layout(&list)?;
     let mut chosen = Vec::new();
     for (part, folder) in list.parts.iter().zip(list.folders(store)) {
         let mut bytes = 0;
@@ -299,7 +310,7 @@ async fn merged(
     folders: &[PathBuf],
     shared: bool,
 ) -> Result<impl Stream<Item = Result<Rows>> + Unpin + use<>> {
-    let ctx = tables::merge_session();
+    let ctx = tables::merge_session()?;
     let (mut selects, mut windows) = (Vec::new(), Vec::new());
     for (i, folder) in folders.iter().enumerate() {
         let steps = folder.join("steps.parquet").canonicalize()?;
@@ -390,7 +401,7 @@ fn renumber(batch: RecordBatch, parts: &[i64], windows: &mut [Window]) -> Result
     }
     let mut columns = batch.columns().to_vec();
     columns[at] = Arc::new(new.finish());
-    let schema = steps_schema(&batch.schema(), true);
+    let schema = steps_schema(&batch.schema(), Some(INPUT));
     Ok(Rows {
         batch: RecordBatch::try_new(schema, columns)?,
         texts: Some(texts),

@@ -17,7 +17,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use super::split::split;
-use super::{INPUT, PIECES, Rows, check, steps_schema};
+use super::{INPUT, Layout, PIECES, Rows, check, steps_schema};
 
 /// Rows in one batch on the way to the new part.
 const ROWS: usize = 1024;
@@ -46,7 +46,7 @@ impl Shape {
 
     /// Put the columns in the store's order. Refuse any change that could lose a value.
     pub fn fit(&self, batch: &RecordBatch) -> Result<RecordBatch> {
-        check(batch)?;
+        check(batch, &Layout::default())?;
         for field in batch.schema().fields() {
             let known = self.fields.index_of(field.name()).is_ok();
             ensure!(known, "The store has no field {}", field.name());
@@ -167,7 +167,7 @@ impl Batch {
                 }
                 let mut columns = batch.columns().to_vec();
                 columns[at] = Arc::new(lists.finish());
-                batch = RecordBatch::try_new(steps_schema(&shape.fields, true), columns)?;
+                batch = RecordBatch::try_new(steps_schema(&shape.fields, Some(INPUT)), columns)?;
             }
             rows.push(batch);
             keys.push(found);
