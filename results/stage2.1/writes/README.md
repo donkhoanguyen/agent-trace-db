@@ -66,3 +66,21 @@ We checked every field against the full Iceberg snapshot before and after mergin
 We added file lengths every 50 ms. A short peak can be missed. The full merge needed room for both copies. After the reader used the new list, a second `compact` removed the old parts without rebuilding. ClickHouse already had automatic merges during the load. Its two tables had 12 active parts totaling 1,321,142,509 bytes at the last insert. The directory size before `OPTIMIZE TABLE ... FINAL` also includes old files awaiting deletion. The last column for ClickHouse counts only active files. Its merge includes the word index, so the times measure different amounts of work.
 
 [Each 1,000-step insert](grow.tsv) · [Merge times and bytes](merge.tsv)
+
+## Queries during writes
+
+One client repeated three completed runs and one fixed five-minute window for 20 seconds with no writes. Then a writer aimed to add 1,000 steps each second for 100 batches. Tracestore started a merge below 50 MB after each 20 batches. ClickHouse used the indexed split tables with sync on and automatic merges. The data grew during the test, so the change includes both more data and competition for resources.
+
+All 20,545 timed answers matched the expected bytes. A separate count after each round advanced only by whole batches, never backwards. Both programs reached 600,278 steps. We also compared the full question set after the writes.
+
+Each cell shows **median / 95th percentile** in milliseconds. The 95th percentile is the observation at rank `ceil(0.95 × count)` in ascending order. Run times pool the three runs.
+
+| Question | tracestore idle | tracestore writing | ClickHouse idle | ClickHouse writing |
+|---|---:|---:|---:|---:|
+| List steps | 4.71 / 5.04 | 10.02 / 17.69 | 4.56 / 5.07 | 6.47 / 9.49 |
+| Full run | 8.15 / 11.07 | 18.98 / 32.70 | 10.12 / 13.21 | 13.86 / 19.76 |
+| Five minutes | 4.55 / 4.91 | 8.25 / 12.66 | 4.89 / 5.24 | 5.11 / 6.29 |
+
+ClickHouse answered all three questions faster during writes. Tracestore spent less time on the inserts. Its median was 0.2621 s and one took over a second. ClickHouse's median was 0.5523 s and 15 took over a second. Both caught up before the last scheduled insert. This test covers one reader and one writer. It does not measure searches or sustained load over hours.
+
+[Query times](live.tsv) · [Write times](live_writes.tsv)
