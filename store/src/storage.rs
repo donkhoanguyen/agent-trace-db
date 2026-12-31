@@ -51,8 +51,7 @@ pub const SUMMARY: [&str; 8] = [
 pub struct Layout {
     /// Text that names the run of a step. A repeated message is saved once per run.
     pub run: String,
-    /// Columns that put the steps of one run in order. The last one names the step, so
-    /// it must be different for each step of a run.
+    /// Columns that together put the steps of one run in a unique order.
     pub order: Vec<String>,
     /// The column whose messages are saved once.
     pub shared: String,
@@ -78,8 +77,11 @@ impl Default for Layout {
 impl Layout {
     /// The columns that name one step.
     pub fn key(&self) -> Vec<&str> {
-        let step = self.order.last().map(String::as_str);
-        [self.run.as_str()].into_iter().chain(step).collect()
+        if self == &Self::default() {
+            vec!["trace_id", "span_id"]
+        } else {
+            self.by_run()
+        }
     }
 
     /// The order of the steps file.
@@ -348,6 +350,7 @@ pub async fn build_rows(
     let mut keys: Option<RowConverter> = None;
     // The run and the comparable key of the previous step.
     let mut last: Option<(String, OwnedRow)> = None;
+    let exgentic = layout == Layout::default();
     let mut seen = std::collections::HashSet::new();
     while let Some(batch) = source.next().await {
         let Rows { batch, texts } = batch?;
@@ -362,8 +365,7 @@ pub async fn build_rows(
             Ok(cast(column, &DataType::Utf8)?.as_string().clone())
         };
         let runs = text(&layout.run)?;
-        let step = layout.order.last().context("Missing step column")?;
-        let spans = text(step)?;
+        let spans = exgentic.then(|| text("span_id")).transpose()?;
         let inputs = match &texts {
             None => Inputs::Whole(text(&layout.shared)?),
             Some(texts) => {
@@ -406,10 +408,12 @@ pub async fn build_rows(
                     pieces.run.clear();
                 }
             }
-            ensure!(
-                seen.insert(spans.value(row).to_owned()),
-                "Repeated {step} in run {run}"
-            );
+            if let Some(spans) = &spans {
+                ensure!(
+                    seen.insert(spans.value(row).to_owned()),
+                    "Repeated span_id in run {run}"
+                );
+            }
             match &inputs {
                 Inputs::Whole(inputs) if inputs.is_valid(row) => {
                     let input = inputs.value(row);

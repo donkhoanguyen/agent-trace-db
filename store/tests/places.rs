@@ -130,6 +130,21 @@ async fn a_data_set_without_times_keeps_every_field() -> Result<()> {
 }
 
 #[tokio::test]
+async fn a_custom_order_can_repeat_its_last_field() -> Result<()> {
+    let folder = tempfile::tempdir()?;
+    let out = folder.path().join("store");
+    let mut layout = attempt_layout();
+    // Two steps share the same model. Only the complete key must be unique.
+    layout.order.push("model".into());
+    store(&out, vec![attempts()], layout).await?;
+    let ctx = tables::session();
+    tables::add_store(&ctx, &out, "").await?;
+    let list = tracestore::storage::parts::PartList::read(&out)?;
+    assert_eq!(tables::check(&ctx, &list).await?, 4);
+    Ok(())
+}
+
+#[tokio::test]
 async fn times_in_milliseconds_compare_equal_to_the_stored_microseconds() -> Result<()> {
     let folder = tempfile::tempdir()?;
     let out = folder.path().join("store");
