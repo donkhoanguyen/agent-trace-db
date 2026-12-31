@@ -57,7 +57,7 @@ class Peak:
 class Test:
     def __init__(self, args):
         self.data, self.out, self.binary = args.data, args.out, args.tracestore
-        self.auto = args.auto
+        self.auto = getattr(args, 'auto', False)
         self.files = args.data / f'{PREFIX}files'
         self.http = ClickHouse(args.port)
         self.out.mkdir(parents=True, exist_ok=True)
