@@ -14,6 +14,7 @@ use datafusion::common::{DataFusionError, Result, exec_datafusion_err, internal_
 use datafusion::datasource::memory::DataSourceExec;
 use datafusion::datasource::physical_plan::parquet::{ParquetAccessPlan, RowGroupAccess};
 use datafusion::datasource::physical_plan::{FileGroup, FileScanConfig, FileScanConfigBuilder};
+use datafusion::execution::memory_pool::MemoryReservation;
 use datafusion::logical_expr::{Expr, Operator};
 use datafusion::parquet::arrow::arrow_reader::RowSelection;
 use datafusion::parquet::file::page_index::column_index::ColumnIndexMetaData;
@@ -101,15 +102,24 @@ impl Search {
     }
 
     /// One bit for each step of this part. This reads files and can take a while.
-    pub fn find(&self, words: &Words) -> Result<BooleanBuffer> {
-        self.rows(words, &mut HashMap::new())
+    pub fn find(&self, words: &Words, memory: &MemoryReservation) -> Result<BooleanBuffer> {
+        // Matching row numbers, bitmaps and prefix counts. The largest list
+        // can contain every step or every piece. Reserve before scanning.
+        let length = self.steps.rows().max(self.pieces.rows());
+        memory.try_grow(length * (2 * size_of::<usize>() + 1))?;
+        self.rows(words, &mut HashMap::new(), memory)
     }
 
-    fn rows(&self, words: &Words, seen: &mut HashMap<String, Entry>) -> Result<BooleanBuffer> {
+    fn rows(
+        &self,
+        words: &Words,
+        seen: &mut HashMap<String, Entry>,
+        memory: &MemoryReservation,
+    ) -> Result<BooleanBuffer> {
         let mut join = |parts: &[Words], both: fn(&BooleanBuffer, &BooleanBuffer) -> _| {
-            let mut found = self.rows(&parts[0], seen)?;
+            let mut found = self.rows(&parts[0], seen, memory)?;
             for part in &parts[1..] {
-                found = both(&found, &self.rows(part, seen)?);
+                found = both(&found, &self.rows(part, seen, memory)?);
             }
             Ok(found)
         };
@@ -124,14 +134,14 @@ impl Search {
                 let found = match &self.index {
                     Some(index) => {
                         if !seen.contains_key(word) {
-                            seen.insert(word.clone(), index.find(word)?);
+                            seen.insert(word.clone(), index.find(word, memory)?);
                         }
                         seen[word].rows(field, file.rows())?
                     }
-                    None => scan(file, column, word)?,
+                    None => scan(file, column, word, memory)?,
                 };
                 match field == &self.layout.shared {
-                    true => self.steps_with(&found),
+                    true => self.steps_with(&found, memory),
                     false => Ok(found),
                 }
             }
@@ -139,7 +149,11 @@ impl Search {
     }
 
     /// The steps whose input uses at least one of these pieces.
-    fn steps_with(&self, pieces: &BooleanBuffer) -> Result<BooleanBuffer> {
+    fn steps_with(
+        &self,
+        pieces: &BooleanBuffer,
+        memory: &MemoryReservation,
+    ) -> Result<BooleanBuffer> {
         let count = Counts::new(pieces);
         // A run's pieces sit together, so most groups cannot use a rare piece. Skip them.
         let mut groups = Vec::new();
@@ -154,7 +168,7 @@ impl Search {
             let uses = match self.uses[*i].get() {
                 Some(uses) => uses,
                 None => {
-                    let uses = Uses::read(&self.steps, *i)?;
+                    let uses = Uses::read(&self.steps, *i, memory.new_empty())?;
                     self.uses[*i].get_or_init(|| uses)
                 }
             };
@@ -272,16 +286,20 @@ fn small(piece: i64) -> Result<u32> {
 /// earlier step and adds a few, so its numbers form a handful of ranges.
 #[derive(Debug)]
 struct Uses {
+    // Release this reservation only when the part leaves the cache.
+    _memory: MemoryReservation,
     /// Step N owns the ranges from ends[N] to ends[N + 1].
     ends: Vec<u32>,
     ranges: Vec<Range<u32>>,
 }
 
 impl Uses {
-    fn read(steps: &StoredFile, group: usize) -> Result<Self> {
+    fn read(steps: &StoredFile, group: usize, memory: MemoryReservation) -> Result<Self> {
         let (mut ends, mut ranges) = (vec![0], Vec::<Range<u32>>::new());
         for batch in steps.read(&[PIECES], vec![group], None, 2048)? {
             let batch = batch?;
+            let decoded = memory.new_empty();
+            decoded.try_grow(batch.get_array_memory_size())?;
             let lists = batch.column(0).as_list::<i32>();
             let ids = lists.values().as_primitive::<Int64Type>().values();
             for bounds in lists.value_offsets().windows(2) {
@@ -295,9 +313,19 @@ impl Uses {
                 }
                 ends.push(ranges.len() as u32);
             }
+            memory.try_resize(
+                ends.capacity() * size_of::<u32>() + ranges.capacity() * size_of::<Range<u32>>(),
+            )?;
         }
         ranges.shrink_to_fit();
-        Ok(Self { ends, ranges })
+        memory.try_resize(
+            ends.capacity() * size_of::<u32>() + ranges.capacity() * size_of::<Range<u32>>(),
+        )?;
+        Ok(Self {
+            ends,
+            ranges,
+            _memory: memory,
+        })
     }
 }
 
@@ -332,13 +360,21 @@ impl Counts {
 }
 
 /// Look for the word in every text of one column.
-fn scan(file: &StoredFile, column: &str, word: &str) -> Result<BooleanBuffer> {
+fn scan(
+    file: &StoredFile,
+    column: &str,
+    word: &str,
+    memory: &MemoryReservation,
+) -> Result<BooleanBuffer> {
     let find = Finder::new(word);
     let groups: Vec<_> = file.groups().collect();
     let found = parallel(groups.len(), |i| {
         let (mut row, mut found) = (groups[i].start, Vec::new());
         for batch in file.read(&[column], vec![i], None, 1024)? {
-            let text = cast(batch?.column(0), &DataType::Utf8View)?;
+            let batch = batch?;
+            let decoded = memory.new_empty();
+            decoded.try_grow(batch.get_array_memory_size())?;
+            let text = cast(batch.column(0), &DataType::Utf8View)?;
             for text in text.as_string_view().iter() {
                 if text.is_some_and(|text| has_token(text.as_bytes(), &find, word.len())) {
                     found.push(row);

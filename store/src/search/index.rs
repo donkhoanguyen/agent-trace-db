@@ -10,6 +10,7 @@ use datafusion::arrow::buffer::BooleanBuffer;
 use datafusion::arrow::compute::cast;
 use datafusion::arrow::datatypes::{DataType, Field, Schema};
 use datafusion::common::{Result, exec_datafusion_err, internal_err};
+use datafusion::execution::memory_pool::MemoryReservation;
 use datafusion::parquet::arrow::ArrowWriter;
 use datafusion::parquet::arrow::arrow_reader::RowSelection;
 use datafusion::parquet::basic::{Compression, Encoding, ZstdLevel};
@@ -63,7 +64,7 @@ impl Index {
         Ok(Some(Self { file }))
     }
 
-    pub fn find(&self, word: &str) -> Result<Entry> {
+    pub fn find(&self, word: &str, memory: &MemoryReservation) -> Result<Entry> {
         let metadata = self.file.metadata();
         let (Some(values), Some(places)) = (metadata.column_index(), metadata.offset_index())
         else {
@@ -101,6 +102,8 @@ impl Index {
                 let batch = batch?;
                 let words = batch.column(0).as_string::<i32>();
                 if let Some(at) = words.iter().position(|found| found == Some(word)) {
+                    // A slice keeps all the buffers of its page alive.
+                    memory.try_grow(batch.get_array_memory_size())?;
                     return Ok(Entry(Some(batch.slice(at, 1))));
                 }
             }

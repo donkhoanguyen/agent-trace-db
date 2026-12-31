@@ -95,7 +95,7 @@ struct Work {
 
 /// Steps next to each other, with all the pieces that they need.
 struct Job {
-    _memory: MemoryReservation,
+    memory: MemoryReservation,
     steps: RecordBatch,
     bytes: usize,
     pieces: Option<Arc<Loaded>>,
@@ -137,7 +137,7 @@ impl Work {
         let memory = self.memory.new_empty();
         memory.try_grow(bytes)?;
         Ok(Job {
-            _memory: memory,
+            memory,
             steps: self.batch.slice(start, self.row - start),
             bytes,
             pieces: self.loaded.clone(),
@@ -147,7 +147,7 @@ impl Work {
 
 impl Job {
     /// Write the steps as text. The pieces are already escaped.
-    fn write(self, column: usize) -> Result<Vec<u8>> {
+    fn write(&self, column: usize) -> Result<Vec<u8>> {
         let lists = self.steps.column(column).as_list::<i32>();
         let ids = lists.values().as_primitive::<Int64Type>().values();
         let ends = lists.value_offsets();
@@ -166,7 +166,7 @@ impl Job {
     }
 
     /// Join the pieces of each input.
-    fn build(self, column: usize, schema: SchemaRef) -> Result<RecordBatch> {
+    fn build(&self, column: usize, schema: SchemaRef) -> Result<RecordBatch> {
         let lists = self.steps.column(column).as_list::<i32>();
         let mut text = Vec::with_capacity(self.bytes);
         let mut ends = vec![0i32];
@@ -322,11 +322,14 @@ impl ExecutionPlan for RebuildExec {
                 let _timer = time.timer();
                 let batch = job.build(column, schema)?;
                 rows.add(batch.num_rows());
-                Ok(batch)
+                Ok((batch, job.memory))
             })
         });
         // The jobs finish in any order, but the batches leave in the order of the steps.
-        let stream = built.try_buffered(JOBS).boxed();
+        let stream = built
+            .try_buffered(JOBS)
+            .map_ok(|(batch, _memory)| batch)
+            .boxed();
         Ok(Box::pin(RecordBatchStreamAdapter::new(output, stream)))
     }
 }
@@ -378,10 +381,18 @@ impl RebuildExec {
             .jobs(0, context, tsv::escape)?
             .map_ok(move |job| async move {
                 let rows = job.steps.num_rows();
-                let write = move || job.write(column).map(|text| (rows, text));
+                let write = move || {
+                    job.memory.try_grow(tsv::size(&job.steps))?;
+                    let text = job.write(column)?;
+                    job.memory.try_resize(text.capacity())?;
+                    Ok(((rows, text), job.memory))
+                };
                 blocking(write).await
             });
-        Ok(written.try_buffered(JOBS).boxed())
+        Ok(written
+            .try_buffered(JOBS)
+            .map_ok(|(answer, _memory)| answer)
+            .boxed())
     }
 }
 
@@ -546,7 +557,9 @@ impl TableProvider for Spans {
             // Search first. Then read only the steps that match.
             let source = self.search.as_ref().expect("parsed by search");
             let search = source.clone();
-            let find = move || search.find(&Words::All(words));
+            let memory =
+                MemoryConsumer::new("Word search").register(&state.runtime_env().memory_pool);
+            let find = move || search.find(&Words::All(words), &memory);
             steps = source.restrict(steps, &blocking(find).await?)?;
         }
         if let Some(search) = &self.search {

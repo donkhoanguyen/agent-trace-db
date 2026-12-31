@@ -322,6 +322,13 @@ async fn a_query_above_the_memory_limit_fails_and_the_server_survives() -> Resul
         waiting: 10,
     };
     let (_folder, address) = server(100_000, limits).await?;
+    for sql in [
+        "SELECT input_messages FROM spans ORDER BY trace_id, start_time, span_id",
+        "SELECT count(*) FROM spans WHERE has_token(input_messages, 'error')",
+    ] {
+        let (status, message) = ask(&address, sql).await?;
+        assert_eq!(status, 503, "{message}");
+    }
     let (status, message) = ask(&address, "SELECT sum(length(input_messages)) FROM spans").await?;
     assert_eq!(status, 503, "{message}");
     assert_eq!(ask(&address, "SELECT 1").await?, (200, "1\n".into()));
