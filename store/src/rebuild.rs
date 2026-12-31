@@ -16,6 +16,7 @@ use datafusion::physical_expr::{PhysicalExpr, expressions::Column};
 use datafusion::physical_optimizer::PhysicalOptimizerRule;
 use datafusion::physical_plan::filter_pushdown::{FilterDescription, FilterPushdownPhase};
 use datafusion::physical_plan::metrics::{ExecutionPlanMetricsSet, MetricBuilder, MetricsSet};
+use datafusion::physical_plan::repartition::RepartitionExec;
 use datafusion::physical_plan::sorts::sort_preserving_merge::SortPreservingMergeExec;
 use datafusion::physical_plan::stream::RecordBatchStreamAdapter;
 use datafusion::physical_plan::{
@@ -432,9 +433,21 @@ impl PhysicalOptimizerRule for RebuildLast {
             if keys.into_iter().any(|key| key.index() == rebuild.column) {
                 return Ok(Transformed::no(plan));
             }
-            let merged = plan
-                .clone()
-                .with_new_children(vec![rebuild.steps.clone()])?;
+            // A single sorted stream can go straight to the jobs. Splitting and
+            // immediately merging it adds no parallel work. Keep a merge that
+            // enforces a row limit or whose input order is not guaranteed.
+            let merged = match rebuild.steps.downcast_ref::<RepartitionExec>() {
+                Some(split)
+                    if merge.fetch().is_none()
+                        && split.preserve_order()
+                        && split.input().output_partitioning().partition_count() == 1 =>
+                {
+                    split.input().clone()
+                }
+                _ => plan
+                    .clone()
+                    .with_new_children(vec![rebuild.steps.clone()])?,
+            };
             let rebuild =
                 RebuildExec::try_new(merged, rebuild.name.clone(), rebuild.pieces.clone())?;
             Ok(Transformed::yes(Arc::new(rebuild) as Arc<dyn ExecutionPlan>))
