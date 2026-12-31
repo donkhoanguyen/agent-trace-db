@@ -1,0 +1,7 @@
+design	clients	question	requests	seconds	per_second	median_ms	p95_ms	max_ms	refused	other_errors	wrong_answers	peak_memory_bytes	survived
+clickhouse	64	three largest runs	64	8.372	7.64	5763.19	8296.57	8354.74	0	0	0	8819982336	True
+clickhouse	64	sort all tool results	64	6.178	0.16	6158.22	6158.22	6158.22	0	63	0	12209299456	True
+store	64	three largest runs	64	10.720	5.97	5618.19	9741.10	10552.92	0	0	0	2125438976	True
+store	64	sort all tool results	64	38.516	1.66	21644.00	38228.15	38433.19	0	0	0	4988379136	True
+store_short_line	64	three largest runs	64	3.607	5.54	1992.76	3496.74	3496.74	44	0	0	1968377856	True
+store_short_line	64	sort all tool results	64	12.572	1.59	7827.46	12485.98	12485.98	44	0	0	4925521920	True

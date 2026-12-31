@@ -53,6 +53,7 @@ def main():
                             inside, total = lab.cached(folders)
                             before = blocks(program)
                             found = engine.run(write(name), params)
+                            engine.close()
                             if answers.setdefault(i, found[1:]) != found[1:]:
                                 raise ValueError(f'{design} gives another answer to {name} {i}')
                             out.writerow([state, name, design, i, found.rows, repeat, f'{found.ms:.3f}',
