@@ -23,9 +23,9 @@ The last group includes rerunning tests after an edit. Skipping those calls coul
 
 In SWE-bench, **1,273 of 1,960 sessions with tool calls** included a read, a possible change and another read in that order. The pattern appeared across seven models. We grouped consecutive shell commands of the same kind. We did not check whether they touched the same file.
 
-Sessions with this pattern succeeded 5.2 percentage points more often in our comparison. We compared 1,156 sessions with the pattern and 659 without it. We grouped sessions by benchmark, agent program, model and similar numbers of calls. Groups needed examples on both sides. We gave more weight to groups with many examples on both sides.
+Sessions with this pattern had a 5.2 percentage point lead on the `success` flag. We originally took that to mean more bugs were fixed. [Stage 3 checked the test scores](../stage3/validation/README.md) and found no clear link to fixing bugs after accounting for the task and call count. We compared 1,156 sessions with the pattern and 659 without it. We grouped sessions by benchmark, agent program, model and similar numbers of calls. Groups needed examples on both sides. We gave more weight to groups with many examples on both sides.
 
-The [outcomes table](outcomes.tsv) also shows why a common routine needs a test. In BrowseCompPlus, sessions with a possibly unnecessary repeat succeeded 16.4 percentage points less often in comparable groups. Hard tasks could explain both the repeats and the failures. We lack task IDs to compare attempts at the same task. We checked many patterns, so some differences may occur by chance.
+The [outcomes table](outcomes.tsv) also shows why a common routine needs a test. In BrowseCompPlus, sessions with a possibly unnecessary repeat succeeded 16.4 percentage points less often in comparable groups. Hard tasks could explain both the repeats and the failures. Our first import left out the task IDs. Stage 3 recovered them from the source files. We checked many patterns, so some differences may occur by chance.
 
 ## What to test next
 

@@ -2,9 +2,9 @@
 
 One holds, mostly for a single model. We cannot confirm the other.
 
-[Stage 1.5](../../workflows/README.md) found two patterns that went with success or failure. We rebuilt both comparisons from the public Exgentic files. This time we compared sessions on the same task. A "point" below is one percentage point of success rate. A 95% range shows how far the number could move by chance.
+[Stage 1.5](../../workflows/README.md) found two patterns that went with success or failure. We rebuilt both comparisons from the public Exgentic files. This time we adjusted for differences between tasks and between groups of runs. Each agent tried each task once, so we could not compare two attempts by the same agent on the same task. A "point" below is one percentage point of success rate. The ranges are 95% confidence intervals. They reflect uncertainty across tasks.
 
-| Pattern | Stage 1.5 | Same groups, plus the same task | What we conclude |
+| Pattern | Stage 1.5 | After adjusting for task and run group | What we conclude |
 |---|---:|---:|---|
 | BrowseCompPlus: the same call gives the same result again | -16.4 | **-14.0** (-24.7 to -3.3) | Holds for Gemini 3 Pro. We have too little data on other models. |
 | SWE-bench: read, change, read. Did the run **finish**? | +5.2 | +3.6 (1.0 to 6.2) | About finishing a run. It is 0.0 among runs that finished. |
@@ -54,7 +54,7 @@ Some checks do favor the pattern. Without a match on the number of calls, the di
 - **Each run tried each task once.** We cannot separate a hard task from bad luck for one model. We match on the task and on the run, but no pair shares both.
 - **Ranges cover new tasks, not new models.** We tested five models and four programs. Drawing tasks again 1,000 times gave [similar ranges](ranges.tsv).
 - **The rules are the Stage 1.5 rules.** They do not check whether the second read looks at the edited file, or whether the agent could still see the first search result.
-- **50 BrowseCompPlus and 40 SWE-bench sessions are missing** from a full 20 runs of 100 tasks. 49 of the 50 come from Claude Code with Claude Opus 4.5.
+- **50 BrowseCompPlus and 40 SWE-bench sessions are missing** from the expected 2,000 sessions per benchmark. 49 of the 50 come from Claude Code with Claude Opus 4.5.
 
 ## How to test each idea
 
