@@ -1,0 +1,15 @@
+scope	earlier_result_in_prompt	calls	sessions	percent	low_95	high_95
+first_study_679	all_documents	17	9	2.5	1.0	4.2
+first_study_679	full	621	136	91.5	87.3	95.3
+first_study_679	link_unclear	1	1	0.1	0.0	0.5
+first_study_679	no_link	11	2	1.6	0.0	4.8
+first_study_679	part	27	14	4.0	1.9	6.3
+first_study_679	same_response	2	2	0.3	0.0	0.8
+all_exact_repeats	all_documents	19	11	2.4	1.0	3.9
+all_exact_repeats	earlier_failed	44	24	5.6	2.9	9.0
+all_exact_repeats	full	663	150	84.1	77.9	89.2
+all_exact_repeats	link_unclear	1	1	0.1	0.0	0.4
+all_exact_repeats	no_link	29	3	3.7	0.0	9.2
+all_exact_repeats	none	3	3	0.4	0.0	0.9
+all_exact_repeats	part	27	14	3.4	1.5	5.5
+all_exact_repeats	same_response	2	2	0.3	0.0	0.7
