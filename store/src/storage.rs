@@ -368,6 +368,7 @@ async fn write_part(
     let mut keys: Option<RowConverter> = None;
     // The run and the comparable key of the previous step.
     let mut last: Option<(String, OwnedRow)> = None;
+    let mut seen = std::collections::HashSet::new();
     while let Some(batch) = source.next().await {
         let Rows { batch, texts } = batch?;
         ensure!(
@@ -400,6 +401,7 @@ async fn write_part(
             let kinds = order.iter().map(|c| SortField::new(c.data_type().clone()));
             keys = Some(RowConverter::new(kinds.collect())?);
         }
+        let step = order.last().context("Missing step key")?;
         let order = keys.as_ref().expect("just made").convert_columns(&order)?;
         let mut lists = ListBuilder::new(Int64Builder::new()).with_field(Field::new(
             "element",
@@ -417,11 +419,17 @@ async fn write_part(
             }
             last = Some((run.into(), order.row(row).owned()));
             if new_run {
+                seen.clear();
                 manifest.runs += 1;
                 if let Some(pieces) = &mut pieces {
                     pieces.run.clear();
                 }
             }
+            ensure!(
+                seen.insert(datafusion::common::ScalarValue::try_from_array(step, row)?),
+                "Repeated {} in run {run}",
+                layout.order.last().context("Missing step key")?
+            );
             match &inputs {
                 Inputs::Whole(inputs) if inputs.is_valid(row) => {
                     let input = inputs.value(row);
