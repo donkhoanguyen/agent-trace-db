@@ -1,0 +1,38 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TraceDB: a database for AI agents’ work</title>
+<meta name="description" content="Watch how a database made for AI agents saves each message once.">
+<link rel="icon" href="data:,"><style>
+:root{color-scheme:light dark;--background:#fff;--foreground:#1b1b1a;--muted-foreground:#62615d;--primary:#1c5cab;--primary-foreground:#fff;--chart-1:#2a78d6;--ring:#1c5cab;--radius:8px;--font-sans:system-ui,-apple-system,"Segoe UI",sans-serif}
+@media(prefers-color-scheme:dark){:root{--background:#1a1a19;--foreground:#f5f5f2;--muted-foreground:#a5a49d;--primary:#86b6ef;--primary-foreground:#111;--chart-1:#3987e5;--ring:#86b6ef}}
+*{box-sizing:border-box}body{margin:0;padding:clamp(24px,8vh,80px) 20px;background:var(--background);font:17px/1.5 var(--font-sans);color:var(--foreground)}
+main{max-width:600px;margin:auto}a{color:var(--primary)}p{margin:0 0 12px}
+h1{font-size:clamp(25px,7vw,34px);line-height:1.15;letter-spacing:-.02em;margin:0 0 12px;text-wrap:balance}
+button{font:600 17px var(--font-sans);min-height:48px;padding:0 22px;border:0;border-radius:var(--radius);background:var(--primary);color:var(--primary-foreground);cursor:pointer}
+button:disabled{opacity:.6;cursor:default}button:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+.step{margin:22px 0 14px;color:var(--muted-foreground);font-variant-numeric:tabular-nums}
+.row{margin-bottom:20px}.lab{display:flex;justify-content:space-between;gap:12px;margin-bottom:6px}
+.lab b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.bar{height:32px;min-width:2px;width:0;border-radius:0 4px 4px 0;background:var(--muted-foreground)}#b{background:var(--chart-1)}
+#end{min-height:54px;font-size:20px;font-weight:600;line-height:1.35;margin:0}
+.foot{font-size:13px;color:var(--muted-foreground);margin:10px 0 0}
+</style></head><body><main>
+<h1>TraceDB is a database for AI agents’ work</h1>
+<p>An AI agent does a job in many small steps. At every step, it gets sent the whole conversation again, from the start.</p>
+<p>If you save all of that, you save the same words again and again. <b>TraceDB saves each message once.</b></p>
+<button id="go" type="button">Watch an AI work on a bug</button>
+<p class="step" id="step"></p>
+<div class="row"><div class="lab"><span>Saving everything</span><b id="an"></b></div><div class="bar" id="a"></div></div>
+<div class="row"><div class="lab"><span>TraceDB</span><b id="bn"></b></div><div class="bar" id="b"></div></div>
+<p id="end" aria-live="polite"></p>
+<p class="foot">These are real numbers from one AI run in <a href="https://huggingface.co/datasets/Exgentic/traces-v2">Exgentic</a>, a public data set. One page is 3,000 characters. This counts plain text. Databases also compress their files, so the saving on disk is smaller: 19% across the whole data set.</p>
+<p style="margin-top:22px"><a href="https://github.com/donkhoanguyen/agent-trace-db">See the code, the tests and where ClickHouse still wins</a></p>
+</main><script>
+const D=[[3498,3498],[8960,8959],[15819,10356],[24088,11766],[40923,20332],[65678,28252],[97896,35715],[131695,37296],[177604,49406],[225897,51790],[285994,63594],[349706,67209],[416854,70645],[484833,71476],[560066,78730],[636176,79607],[718726,86047],[808519,93290],[904727,99705],[1007375,106145],[1125360,121482],[1258059,136196],[1395727,141165],[1536199,143969],[1694711,162009],[1870254,179040],[2046628,179871],[2229397,186266],[2412997,187097],[2602992,193492],[2799369,199874],[3008311,212439],[3220837,216023],[3439758,222418],[3665237,228976],[3891547,229807],[4126532,238482],[4363094,240059],[4602512,242915],[4849435,250420],[5102916,256978],[5357228,257809],[5613085,259354],[5871595,262007],[6137534,269436],[6404304,270267],[6671905,271098],[6942905,274497],[7226084,286676],[7510094,287507],[7806989,300392],[8104715,301223],[8415454,314236],[8739895,327938],[9071957,335559],[9409178,340718],[9748843,343162],[10097183,351837],[10446468,352782],[10798406,355435],[11153533,358624],[11509539,359503],[11868944,362902],[12230952,365505],[12593711,366256],[12957114,366900],[13321616,367999],[13687202,369083],[14053824,370119],[14422173,371846],[14791458,372782],[15161492,373531],[15532196,374201],[15910697,381998],[16295758,388558]],$=i=>document.getElementById(i),max=D[D.length-1][0]
+const pages=n=>{n=Math.max(1,Math.round(n/3000));return n.toLocaleString('en-US')+(n===1?' page':' pages')}
+function show(i){const[a,b]=D[i];$('step').textContent='Step '+(i+1)+' of '+D.length
+$('a').style.width=a/max*100+'%';$('b').style.width=b/max*100+'%';$('an').textContent=pages(a);$('bn').textContent=pages(b)
+$('end').textContent=i===D.length-1?'Same conversation. About '+Math.round(a/b)+' times less text to save.':''}
+function done(){show(D.length-1);$('go').disabled=false;$('go').textContent='Watch again'}
+$('go').onclick=()=>{if(matchMedia('(prefers-reduced-motion: reduce)').matches)return done()
+$('go').disabled=true;let i=0;show(0);const t=setInterval(()=>{if(++i>=D.length-1){clearInterval(t);done()}else show(i)},110)}
+show(0)
+</script></body></html>

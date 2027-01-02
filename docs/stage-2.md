@@ -57,7 +57,7 @@ We found this because the test compares the answers from every design before it 
 
 ## Try it
 
-To try the store with a small sample, follow the [main README](../README.md#try-150-sessions). The steps below use the full data.
+To try the store with a small sample, follow the [main README](../README.md#try-150-real-sessions). The steps below use the full data.
 
 First load the [full Exgentic data](clickhouse-guide.md#load-the-full-data). Then make the [Iceberg copy](../study/iceberg/README.md#copy-the-full-exgentic-tables). Building the store took about 75 seconds on our machine.
 

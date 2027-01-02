@@ -143,6 +143,6 @@ We timed 15 individual examples per data set. We picked three from each quarter 
 
 We checked [counts and checksums for every run](../results/full/all.tsv) across the tables. They matched. Those checks can't detect fields omitted from both imports. We also changed merge settings for the large AgentLogs import, so the earlier sample and full timings differ in more than data volume.
 
-For the commands, settings and raw measurements, see the [full experiment](../results/full/README.md). To try the tool with 150 sessions, start with the [small example](../README.md#try-150-sessions).
+For the commands, settings and raw measurements, see the [full experiment](../results/full/README.md). To try the tool with 150 sessions, start with the [small example](../README.md#try-150-real-sessions).
 
 Next: [finding the ClickHouse design to beat](stage-1.5.md)

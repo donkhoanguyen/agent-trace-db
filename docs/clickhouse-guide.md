@@ -1,6 +1,6 @@
 # Use the ClickHouse tool
 
-`tracedb` is a small Rust program that loads agent runs into ClickHouse and asks questions about them. We used it to measure ClickHouse in [Stage 1](stage-1.md). Start with the [150-session example](../README.md#try-150-sessions). It installs ClickHouse, starts the server and loads the sample.
+`tracedb` is a small Rust program that loads agent runs into ClickHouse and asks questions about them. We used it to measure ClickHouse in [Stage 1](stage-1.md). Start with the [150-session example](../README.md#try-150-real-sessions). It installs ClickHouse, starts the server and loads the sample.
 
 Then try these commands. They search for the word `error`, show one run, print totals and test query speed.
 

@@ -2,7 +2,9 @@
 
 # TraceDB
 
-**TL;DR:** We built a small database in Rust for AI agent runs and tested it against ClickHouse. It opened [all 15 test runs faster](results/stage2.1/README.md) and used less disk space on our main data set. ClickHouse was faster for totals, common words and queries during writes. On [two other data sets](results/stage2.1/proof/README.md#swe-agent-and-agentlogs), ClickHouse used 3% to 5% less space. For most teams, we would still choose ClickHouse. We then used the data to [study why agents repeat work](docs/stage-3.md). The next step is to test an edit preview on new tasks. We have not tested Amazon S3, long loads or power cuts.
+**TL;DR:** We built a small database in Rust for AI agent runs and tested it against ClickHouse. It opened [all 15 test runs faster](results/stage2.1/README.md) and used less disk space on our main data set. ClickHouse was faster for totals, common words and queries during writes. On [two other data sets](results/stage2.1/proof/README.md#swe-agent-and-agentlogs), ClickHouse used 3% to 5% less space. For most teams, we would still choose ClickHouse. We then used the data to [study why agents repeat work](docs/stage-3.md). The planned work is finished. We have not tested Amazon S3, long loads or power cuts.
+
+**[Watch the 10-second demo](https://donkhoanguyen.github.io/agent-trace-db/)** or [try it on your machine](#try-it-in-one-minute).
 
 An AI agent can take hundreds of steps to finish a task. The record of those steps is called a **trace**. When an agent fails, you open its trace to see what it read, which tools it called and where it went wrong.
 
@@ -45,7 +47,24 @@ Use ClickHouse if you need one database for many kinds of questions.
 
 TraceDB may be useful if you mostly open single runs and your agents resend the whole conversation. It is a research program. The HTTP server has no login and only accepts connections from the same machine.
 
-## Try 150 sessions
+## Try it in one minute
+
+You need curl, tar and Linux on ARM64 or x86-64 with glibc 2.28 or later. Most systems since 2019 have it, but Alpine does not. The sample holds three made-up agent runs.
+
+```sh
+curl -fL "https://github.com/donkhoanguyen/agent-trace-db/releases/download/v0.1.0/tracestore-v0.1.0-$(uname -m)-linux.tar.gz" | tar xz
+cd tracestore-v0.1.0-$(uname -m)-linux
+./tracestore build --from sample.parquet
+./tracestore sessions
+./tracestore trace fix-total
+./tracestore search SyntaxError
+```
+
+The last command finds the test that failed after a made-up agent broke the code. Add `--full` to `trace` to see the messages. To load your own data, [write a Parquet file with these columns](examples/README.md).
+
+We have not tested macOS. The program does not run on Windows.
+
+## Try 150 real sessions
 
 You need Linux on ARM64 or x86-64, stable Rust with Cargo, a C linker, Bash, curl, tar, dpkg-deb and sha256sum. You do not need Docker or root access.
 
@@ -118,6 +137,7 @@ Each results page lists its own limits and how to repeat the test.
 | [`store/`](store) | The TraceDB database, `tracestore` |
 | [`src/`](src) and [`sql/`](sql) | The ClickHouse tool, `tracedb`, and its queries |
 | [`docs/`](docs) | One article per stage, and the ClickHouse guide |
+| [`examples/`](examples) | A made-up sample, and how to use your own data |
 | [`results/`](results) | Findings, with the measurements behind them |
 | [`study/`](study) | Code and steps to repeat each test |
 
@@ -146,7 +166,7 @@ cargo test -- --ignored --test-threads=1
 
 The code uses the [Apache License 2.0](LICENSE). The data sets keep their own licenses.
 
-This repository holds measurements, not trace text. The scripts download the data from its publishers:
+This repository holds measurements and a made-up sample, not real trace text. The scripts download the data from its publishers:
 
 - [Exgentic Traces v2](https://huggingface.co/datasets/Exgentic/traces-v2), CDLA-Permissive-2.0
 - [AgentLogs](https://huggingface.co/datasets/risenlab/agentlogs) by RISEN Lab, CC BY 4.0
