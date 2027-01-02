@@ -31,7 +31,7 @@ Sorting by model helped the two smaller groups in all three rounds. For the larg
 
 ## Repeat the test
 
-Start [ClickHouse](../../README.md#try-150-sessions). Run these commands from the project folder. The loader replaces only the two SWE test tables.
+Start [ClickHouse](../../README.md#try-150-real-sessions). Run these commands from the project folder. The loader replaces only the two SWE test tables.
 
 ```sh
 scripts/load-swe
